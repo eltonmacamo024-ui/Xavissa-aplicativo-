@@ -1135,7 +1135,7 @@ function Shell({ session, onExit }) {
           <Routes>
             <Route path="/" element={<Dashboard />} />
 <Route path="/empresas" element={<Empresas />} />
-            {items.slice(1).map(([t, p]) => (
+        {items.slice(1).filter(([t, p]) => p !== '/empresas').map(([t, p]) => (
               <Route
                 key={p}
                 path={p}
