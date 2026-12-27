@@ -24,16 +24,12 @@ import {
   ShieldCheck,
   ShoppingCart,
   Users,
-  X
-    Search,
+  X,
+  Search,
   RefreshCw,
   ChevronRight,
-  MapPin,
-  Phone,
-  Mail,
   Building,
   UsersRound,
-  CalendarDays,
   ArrowLeft
 } from 'lucide-react';
 
