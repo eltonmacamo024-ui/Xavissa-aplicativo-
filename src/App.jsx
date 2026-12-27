@@ -364,58 +364,213 @@ function Unauthorized({ onExit, email }) {
     </main>
   );
 }
-
 /* DASHBOARD */
 
 function Dashboard() {
+  const [metrics, setMetrics] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    let active = true;
+
+    async function loadMetrics() {
+      if (!supabase || !isSupabaseConfigured) {
+        if (active) {
+          setError('Ligação ao Supabase não configurada.');
+          setLoading(false);
+        }
+        return;
+      }
+
+      try {
+        setLoading(true);
+        setError('');
+
+        const { data, error } = await supabase.rpc(
+          'get_platform_dashboard_metrics'
+        );
+
+        if (error) {
+          throw error;
+        }
+
+        if (!data || typeof data !== 'object') {
+          throw new Error('Resposta inválida do servidor.');
+        }
+
+        if (active) {
+          setMetrics(data);
+        }
+
+      } catch (err) {
+        console.error('Erro ao carregar métricas:', err);
+
+        if (active) {
+          setError(
+            'Não foi possível carregar os indicadores. Verifique a ligação e as permissões.'
+          );
+        }
+
+      } finally {
+        if (active) {
+          setLoading(false);
+        }
+      }
+    }
+
+    loadMetrics();
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const numberFormat = new Intl.NumberFormat('pt-PT');
+
+  const currencyFormat = new Intl.NumberFormat('pt-PT', {
+    style: 'currency',
+    currency: 'MZN',
+    minimumFractionDigits: 2
+  });
+
+  const stats = [
+    {
+      title: 'Empresas registadas',
+      value: metrics?.total_empresas,
+      icon: Building2,
+      detail: `${metrics?.empresas_activas ?? 0} empresas activas`
+    },
+    {
+      title: 'Utilizadores',
+      value: metrics?.total_utilizadores,
+      icon: Users,
+      detail: `${metrics?.utilizadores_aprovados ?? 0} aprovados`
+    },
+    {
+      title: 'Vendas concluídas',
+      value: metrics?.vendas_concluidas,
+      icon: ShoppingCart,
+      detail: `${metrics?.vendas_canceladas ?? 0} canceladas`
+    },
+    {
+      title: 'Volume de vendas',
+      value: metrics?.volume_vendas,
+      icon: ChartNoAxesCombined,
+      currency: true,
+      detail: 'Vendas concluídas'
+    }
+  ];
+
   return (
     <>
       <div className="heading">
         <div>
           <p className="eyebrow">CENTRO DE CONTROLO</p>
+
           <h1>Visão geral</h1>
+
           <p className="muted">
             Acompanhe a plataforma e aceda às principais áreas de gestão.
           </p>
         </div>
 
-        <span className="pill">● Núcleo visual inicial</span>
+        <span className="pill">
+          ● {loading ? 'A actualizar' : 'Dados do Supabase'}
+        </span>
       </div>
 
+      {error && (
+        <div className="notice" role="alert">
+          {error}
+        </div>
+      )}
+
       <div className="stats">
-        {[
-          ['Empresas registadas', Building2],
-          ['Utilizadores', Users],
-          ['Vendas', ShoppingCart],
-          ['Volume de vendas', ChartNoAxesCombined]
-        ].map(([t, I]) => (
-          <article className="stat" key={t}>
-            <div>
-              {t}
-              <I size={18} />
-            </div>
-            <strong>—</strong>
-            <small>A ligar ao Supabase</small>
-          </article>
-        ))}
+        {stats.map((item) => {
+          const Icon = item.icon;
+
+          let value = '—';
+
+          if (!loading && metrics) {
+            value = item.currency
+              ? currencyFormat.format(Number(item.value ?? 0))
+              : numberFormat.format(Number(item.value ?? 0));
+          }
+
+          return (
+            <article className="stat" key={item.title}>
+              <div>
+                {item.title}
+                <Icon size={18} />
+              </div>
+
+              <strong>
+                {loading ? '...' : value}
+              </strong>
+
+              <small>
+                {loading
+                  ? 'A carregar dados...'
+                  : item.detail}
+              </small>
+            </article>
+          );
+        })}
       </div>
 
       <section className="panel">
-        <h2>Ambiente Super Administrador</h2>
+        <h2>Estado da plataforma</h2>
 
         <p className="muted">
-          O painel visual está criado. Os dados reais serão ligados
-          após validar as permissões.
+          Indicadores gerais da actividade da XAVISSA.
         </p>
 
+        <div className="stats">
+          <article className="stat">
+            <div>
+              Empresas pendentes
+              <Building2 size={18} />
+            </div>
+
+            <strong>
+              {loading
+                ? '...'
+                : numberFormat.format(
+                    Number(metrics?.empresas_pendentes ?? 0)
+                  )}
+            </strong>
+
+            <small>Aguardam aprovação</small>
+          </article>
+
+          <article className="stat">
+            <div>
+              Empresas suspensas
+              <ShieldCheck size={18} />
+            </div>
+
+            <strong>
+              {loading
+                ? '...'
+                : numberFormat.format(
+                    Number(metrics?.empresas_suspensas ?? 0)
+                  )}
+            </strong>
+
+            <small>Estado administrativo</small>
+          </article>
+        </div>
+
         <div className="notice">
-          Nenhuma operação administrativa está activa nesta versão inicial.
-          Isto evita alterações acidentais no Supabase durante a construção.
+          As métricas são consultadas directamente no Supabase.
+          O volume financeiro considera exclusivamente vendas concluídas.
         </div>
       </section>
     </>
   );
 }
+
 
 /* PAINEL ADMINISTRATIVO */
 
