@@ -25,6 +25,16 @@ import {
   ShoppingCart,
   Users,
   X
+    Search,
+  RefreshCw,
+  ChevronRight,
+  MapPin,
+  Phone,
+  Mail,
+  Building,
+  UsersRound,
+  CalendarDays,
+  ArrowLeft
 } from 'lucide-react';
 
 import {
@@ -570,7 +580,471 @@ function Dashboard() {
     </>
   );
 }
+/* MÓDULO EMPRESAS */
 
+function Empresas() {
+  const [companies, setCompanies] = useState([]);
+  const [selected, setSelected] = useState(null);
+  const [branches, setBranches] = useState([]);
+  const [members, setMembers] = useState([]);
+  const [search, setSearch] = useState('');
+  const [filter, setFilter] = useState('all');
+  const [loading, setLoading] = useState(true);
+  const [detailLoading, setDetailLoading] = useState(false);
+  const [error, setError] = useState('');
+
+  async function loadCompanies() {
+    if (!supabase) {
+      setError('Ligação ao Supabase indisponível.');
+      setLoading(false);
+      return;
+    }
+
+    setLoading(true);
+    setError('');
+
+    try {
+      const { data, error } = await supabase
+        .from('companies')
+        .select('*')
+        .order('created_at', { ascending: false });
+
+      if (error) throw error;
+
+      setCompanies(data || []);
+
+    } catch (err) {
+      console.error('Erro ao carregar empresas:', err);
+      setError('Não foi possível carregar as empresas. Verifique as permissões e a ligação ao servidor.');
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function loadCompanyDetails(company) {
+    setSelected(company);
+    setBranches([]);
+    setMembers([]);
+    setDetailLoading(true);
+
+    try {
+      const [branchesResult, membersResult] = await Promise.all([
+        supabase
+          .from('company_branches')
+          .select('*')
+          .eq('company_id', company.id)
+          .order('is_main', { ascending: false }),
+
+        supabase
+          .from('company_members')
+          .select('*')
+          .eq('company_id', company.id)
+      ]);
+
+      if (branchesResult.error) throw branchesResult.error;
+      if (membersResult.error) throw membersResult.error;
+
+      setBranches(branchesResult.data || []);
+      setMembers(membersResult.data || []);
+
+    } catch (err) {
+      console.error('Erro ao carregar detalhes:', err);
+      setError('Não foi possível carregar todos os detalhes desta empresa.');
+    } finally {
+      setDetailLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    loadCompanies();
+  }, []);
+
+  const filteredCompanies = companies.filter(company => {
+    const term = search.toLowerCase();
+
+    const matchesSearch =
+      (company.name || '').toLowerCase().includes(term) ||
+      (company.trade_name || '').toLowerCase().includes(term) ||
+      (company.nuit || '').toLowerCase().includes(term) ||
+      (company.email || '').toLowerCase().includes(term);
+
+    const matchesFilter =
+      filter === 'all' || company.status === filter;
+
+    return matchesSearch && matchesFilter;
+  });
+
+  const count = status =>
+    companies.filter(company => company.status === status).length;
+
+  function statusLabel(status) {
+    const labels = {
+      active: 'Activa',
+      pending: 'Pendente',
+      suspended: 'Suspensa',
+      rejected: 'Rejeitada'
+    };
+
+    return labels[status] || status || 'Não definido';
+  }
+
+  function formatDate(date) {
+    if (!date) return 'Não disponível';
+
+    return new Date(date).toLocaleDateString('pt-PT');
+  }
+
+  function Status({ value }) {
+    return (
+      <span className={`company-status ${value || 'unknown'}`}>
+        {statusLabel(value)}
+      </span>
+    );
+  }
+
+  return (
+    <section className="companies-module">
+
+      {!selected ? (
+        <>
+          <div className="heading">
+            <div>
+              <p className="eyebrow">GESTÃO DA PLATAFORMA</p>
+              <h1>Empresas</h1>
+              <p className="muted">
+                Consulte e acompanhe as empresas registadas na XAVISSA.
+              </p>
+            </div>
+
+            <button
+              className="refresh-button"
+              onClick={loadCompanies}
+              disabled={loading}
+            >
+              <RefreshCw size={16} />
+              Actualizar
+            </button>
+          </div>
+
+          <div className="company-summary">
+            <article>
+              <Building2 size={20} />
+              <small>Total de empresas</small>
+              <strong>{loading ? '...' : companies.length}</strong>
+            </article>
+
+            <article>
+              <ShieldCheck size={20} />
+              <small>Activas</small>
+              <strong>{loading ? '...' : count('active')}</strong>
+            </article>
+
+            <article>
+              <Activity size={20} />
+              <small>Pendentes</small>
+              <strong>{loading ? '...' : count('pending')}</strong>
+            </article>
+
+            <article>
+              <LockKeyhole size={20} />
+              <small>Suspensas</small>
+              <strong>{loading ? '...' : count('suspended')}</strong>
+            </article>
+          </div>
+
+          <div className="company-toolbar">
+            <div className="company-search">
+              <Search size={18} />
+
+              <input
+                type="search"
+                placeholder="Pesquisar por nome, NUIT ou email..."
+                value={search}
+                onChange={e => setSearch(e.target.value)}
+              />
+            </div>
+
+            <select
+              value={filter}
+              onChange={e => setFilter(e.target.value)}
+            >
+              <option value="all">Todos os estados</option>
+              <option value="active">Activas</option>
+              <option value="pending">Pendentes</option>
+              <option value="suspended">Suspensas</option>
+              <option value="rejected">Rejeitadas</option>
+            </select>
+          </div>
+
+          {error && (
+            <div className="notice" role="alert">
+              {error}
+            </div>
+          )}
+
+          <div className="company-list">
+
+            {loading ? (
+              <div className="empty-state">
+                A carregar empresas...
+              </div>
+            ) : filteredCompanies.length === 0 ? (
+              <div className="empty-state">
+                <Building2 size={32} />
+                <strong>Nenhuma empresa encontrada</strong>
+                <p>Não existem resultados para os critérios seleccionados.</p>
+              </div>
+            ) : (
+              filteredCompanies.map(company => (
+                <article className="company-card" key={company.id}>
+
+                  <div className="company-avatar">
+                    {company.logo_url ? (
+                      <img
+                        src={company.logo_url}
+                        alt=""
+                      />
+                    ) : (
+                      <Building2 size={24} />
+                    )}
+                  </div>
+
+                  <div className="company-info">
+                    <strong>
+                      {company.trade_name || company.name}
+                    </strong>
+
+                    <small>{company.name}</small>
+
+                    <div className="company-meta">
+                      <span>NUIT: {company.nuit || 'Não indicado'}</span>
+                      <span>{company.province || 'Província não indicada'}</span>
+                    </div>
+
+                    <Status value={company.status} />
+                  </div>
+
+                  <button
+                    className="company-open"
+                    onClick={() => loadCompanyDetails(company)}
+                    aria-label="Consultar empresa"
+                  >
+                    <ChevronRight size={21} />
+                  </button>
+
+                </article>
+              ))
+            )}
+
+          </div>
+
+          <p className="company-count">
+            {loading
+              ? 'A consultar registos...'
+              : `${filteredCompanies.length} empresa(s) apresentada(s)`}
+          </p>
+        </>
+      ) : (
+        <>
+          <button
+            className="back-button"
+            onClick={() => {
+              setSelected(null);
+              setError('');
+            }}
+          >
+            <ArrowLeft size={17} />
+            Voltar às empresas
+          </button>
+
+          <div className="company-detail-heading">
+            <div className="company-avatar large">
+              {selected.logo_url ? (
+                <img src={selected.logo_url} alt="" />
+              ) : (
+                <Building2 size={30} />
+              )}
+            </div>
+
+            <div>
+              <p className="eyebrow">FICHA DA EMPRESA</p>
+              <h1>{selected.trade_name || selected.name}</h1>
+              <Status value={selected.status} />
+            </div>
+          </div>
+
+          {error && (
+            <div className="notice" role="alert">
+              {error}
+            </div>
+          )}
+
+          <section className="panel company-detail-panel">
+            <h2>Informação geral</h2>
+
+            <div className="company-fields">
+              <div>
+                <small>Nome legal</small>
+                <strong>{selected.name}</strong>
+              </div>
+
+              <div>
+                <small>Nome comercial</small>
+                <strong>{selected.trade_name || 'Não indicado'}</strong>
+              </div>
+
+              <div>
+                <small>NUIT</small>
+                <strong>{selected.nuit || 'Não indicado'}</strong>
+              </div>
+
+              <div>
+                <small>Categoria</small>
+                <strong>{selected.category || 'Não indicada'}</strong>
+              </div>
+
+              <div>
+                <small>Email</small>
+                <strong>{selected.email || 'Não indicado'}</strong>
+              </div>
+
+              <div>
+                <small>Telefone</small>
+                <strong>{selected.phone || 'Não indicado'}</strong>
+              </div>
+
+              <div>
+                <small>País</small>
+                <strong>{selected.country}</strong>
+              </div>
+
+              <div>
+                <small>Província</small>
+                <strong>{selected.province || 'Não indicada'}</strong>
+              </div>
+
+              <div>
+                <small>Distrito</small>
+                <strong>{selected.district || 'Não indicado'}</strong>
+              </div>
+
+              <div>
+                <small>Endereço</small>
+                <strong>{selected.address || 'Não indicado'}</strong>
+              </div>
+
+              <div>
+                <small>Taxa de IVA</small>
+                <strong>{selected.vat_rate}%</strong>
+              </div>
+
+              <div>
+                <small>Data de registo</small>
+                <strong>{formatDate(selected.created_at)}</strong>
+              </div>
+            </div>
+          </section>
+
+          <section className="panel company-detail-panel">
+            <h2>
+              <Building size={19} />
+              Filiais ({branches.length})
+            </h2>
+
+            {detailLoading ? (
+              <p className="muted">A carregar filiais...</p>
+            ) : branches.length === 0 ? (
+              <p className="muted">Não existem filiais disponíveis.</p>
+            ) : (
+              <div className="related-list">
+                {branches.map(branch => (
+                  <div key={branch.id} className="related-item">
+                    <div>
+                      <strong>{branch.name}</strong>
+                      <small>
+                        {branch.code || 'Sem código'} · {branch.address || 'Sem endereço'}
+                      </small>
+                    </div>
+
+                    <div className="related-tags">
+                      {branch.is_main && <span>Principal</span>}
+                      <Status value={branch.status} />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+
+          <section className="panel company-detail-panel">
+            <h2>
+              <UsersRound size={19} />
+              Gestores e colaboradores ({members.length})
+            </h2>
+
+            {detailLoading ? (
+              <p className="muted">A carregar membros...</p>
+            ) : members.length === 0 ? (
+              <p className="muted">Não existem membros disponíveis.</p>
+            ) : (
+              <div className="related-list">
+                {members.map(member => (
+                  <div key={member.id} className="related-item">
+                    <div>
+                      <strong>
+                        {member.is_primary_manager
+                          ? 'Gestor principal'
+                          : 'Membro da empresa'}
+                      </strong>
+
+                      <small>
+                        Utilizador: {member.user_id}
+                      </small>
+
+                      <small>
+                        Associação criada: {formatDate(member.created_at)}
+                      </small>
+                    </div>
+
+                    <div className="related-tags">
+                      <Status value={member.status} />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+
+          <section className="panel company-detail-panel">
+            <h2>Situação administrativa</h2>
+
+            <div className="company-fields">
+              <div>
+                <small>Estado</small>
+                <strong>{statusLabel(selected.status)}</strong>
+              </div>
+
+              <div>
+                <small>Data de aprovação</small>
+                <strong>{formatDate(selected.approved_at)}</strong>
+              </div>
+
+              <div>
+                <small>Motivo de rejeição</small>
+                <strong>{selected.rejection_reason || 'Não aplicável'}</strong>
+              </div>
+
+              <div>
+                <small>Motivo de suspensão</small>
+                <strong>{selected.suspension_reason || 'Não aplicável'}</strong>
+              </div>
+            </div>
+          </section>
+        </>
+      )}
+    </section>
+  );
+}
 
 /* PAINEL ADMINISTRATIVO */
 
