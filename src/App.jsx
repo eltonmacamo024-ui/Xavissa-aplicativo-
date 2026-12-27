@@ -1361,6 +1361,334 @@ function Shell({ session, onExit }) {
   );
 }
 
+/* PORTAL DO FUNDADOR */
+
+function FounderPortal({ session, onExit }) {
+  const [registration, setRegistration] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [message, setMessage] = useState('');
+
+  const [form, setForm] = useState({
+    name: '',
+    trade_name: '',
+    nuit: '',
+    email: session?.user?.email || '',
+    phone: session?.user?.user_metadata?.phone || '',
+    address: '',
+    country: 'Moçambique',
+    category: '',
+    province: '',
+    district: '',
+    branch_name: 'Sede',
+    branch_code: 'SEDE',
+    branch_address: '',
+    branch_phone: session?.user?.user_metadata?.phone || ''
+  });
+
+  async function loadRegistration() {
+    if (!supabase) return;
+
+    setLoading(true);
+    setError('');
+
+    try {
+      const { data, error } = await supabase.rpc(
+        'get_my_company_registration'
+      );
+
+      if (error) throw error;
+
+      const result = Array.isArray(data) ? data[0] : data;
+
+      setRegistration(result || null);
+
+      if (result?.company) {
+        const company = result.company;
+
+        setForm(previous => ({
+          ...previous,
+          name: company.name || '',
+          trade_name: company.trade_name || '',
+          nuit: company.nuit || '',
+          email: company.email || previous.email,
+          phone: company.phone || previous.phone,
+          address: company.address || '',
+          country: company.country || 'Moçambique',
+          category: company.category || '',
+          province: company.province || '',
+          district: company.district || ''
+        }));
+      }
+
+    } catch (err) {
+      console.error('Erro ao consultar candidatura:', err);
+      setError(
+        'Não foi possível consultar o estado da candidatura. Tente novamente.'
+      );
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    loadRegistration();
+  }, []);
+
+  function updateField(e) {
+    const { name, value } = e.target;
+
+    setForm(previous => ({
+      ...previous,
+      [name]: value
+    }));
+  }
+
+  async function submitRegistration(e) {
+    e.preventDefault();
+
+    setError('');
+    setMessage('');
+
+    if (!session?.user?.email_confirmed_at &&
+        !session?.user?.confirmed_at) {
+      setError(
+        'Confirme primeiro o endereço de email antes de registar a empresa.'
+      );
+      return;
+    }
+
+    if (
+      !form.name.trim() ||
+      !form.nuit.trim() ||
+      !form.email.trim() ||
+      !form.phone.trim() ||
+      !form.address.trim() ||
+      !form.category.trim() ||
+      !form.province.trim() ||
+      !form.district.trim()
+    ) {
+      setError('Preencha todos os campos obrigatórios.');
+      return;
+    }
+
+    setBusy(true);
+
+    try {
+      const rejected = registration?.company?.status === 'rejected';
+
+      const functionName = rejected
+        ? 'resubmit_company_registration'
+        : 'submit_company_registration';
+
+      const { error } = await supabase.rpc(functionName, {
+        p_name: form.name.trim(),
+        p_trade_name: form.trade_name.trim(),
+        p_nuit: form.nuit.trim(),
+        p_email: form.email.trim(),
+        p_phone: form.phone.trim(),
+        p_address: form.address.trim(),
+        p_country: form.country.trim(),
+        p_category: form.category.trim(),
+        p_province: form.province.trim(),
+        p_district: form.district.trim(),
+        p_branch_name: form.branch_name.trim(),
+        p_branch_code: form.branch_code.trim(),
+        p_branch_address: form.branch_address.trim(),
+        p_branch_phone: form.branch_phone.trim()
+      });
+
+      if (error) throw error;
+
+      setMessage(
+        'A candidatura foi submetida com sucesso. Aguarde a avaliação do Super Administrador.'
+      );
+
+      await loadRegistration();
+
+    } catch (err) {
+      console.error('Erro ao submeter empresa:', err);
+
+      setError(
+        err.message || 'Não foi possível submeter a candidatura.'
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (loading) {
+    return (
+      <div className="loading">
+        <div className="mark">X</div>
+        <p>A consultar a sua candidatura...</p>
+      </div>
+    );
+  }
+
+  const company = registration?.company || null;
+  const companyStatus = company?.status;
+
+  if (companyStatus === 'pending') {
+    return (
+      <main className="login">
+        <section className="loginbox">
+          <Brand />
+
+          <p className="eyebrow">REGISTO EMPRESARIAL</p>
+
+          <h1>Candidatura em análise</h1>
+
+          <p className="muted">
+            A sua empresa foi registada e está a aguardar
+            avaliação pelo Super Administrador.
+          </p>
+
+          <div className="notice">
+            Empresa: {company.trade_name || company.name}
+            <br />
+            Estado: Pendente
+          </div>
+
+          <button
+            className="primary"
+            onClick={loadRegistration}
+          >
+            <RefreshCw size={17} />
+            Actualizar estado
+          </button>
+
+          <button className="primary" onClick={onExit}>
+            <LogOut size={17} />
+            Terminar sessão
+          </button>
+        </section>
+      </main>
+    );
+  }
+
+  if (companyStatus === 'active') {
+    return (
+      <main className="login">
+        <section className="loginbox">
+          <Brand />
+
+          <ShieldCheck size={42} />
+
+          <h1>Empresa aprovada!</h1>
+
+          <p className="muted">
+            A sua empresa foi aprovada pela administração da XAVISSA.
+          </p>
+
+          <div className="notice">
+            {company.trade_name || company.name}
+          </div>
+
+          <button className="primary" onClick={onExit}>
+            <LogOut size={17} />
+            Terminar sessão
+          </button>
+        </section>
+      </main>
+    );
+  }
+
+  return (
+    <main className="login">
+      <section className="loginbox">
+        <Brand />
+
+        <p className="eyebrow">PORTAL DO FUNDADOR</p>
+
+        <h1>
+          {companyStatus === 'rejected'
+            ? 'Corrigir candidatura'
+            : 'Registar empresa'}
+        </h1>
+
+        <p className="muted">
+          Preencha os dados da sua empresa para solicitar
+          a activação na plataforma XAVISSA.
+        </p>
+
+        {companyStatus === 'rejected' && (
+          <div className="notice">
+            <strong>Candidatura rejeitada</strong>
+            <p>{company.rejection_reason || 'Consulte a administração.'}</p>
+            Pode corrigir os dados e submeter novamente.
+          </div>
+        )}
+
+        <form onSubmit={submitRegistration}>
+          {[
+            ['name', 'Nome legal da empresa'],
+            ['trade_name', 'Nome comercial'],
+            ['nuit', 'NUIT'],
+            ['email', 'Email empresarial'],
+            ['phone', 'Telefone empresarial'],
+            ['address', 'Endereço'],
+            ['country', 'País'],
+            ['category', 'Categoria da actividade'],
+            ['province', 'Província'],
+            ['district', 'Distrito'],
+            ['branch_name', 'Nome da sede'],
+            ['branch_code', 'Código da sede'],
+            ['branch_address', 'Endereço da sede'],
+            ['branch_phone', 'Telefone da sede']
+          ].map(([field, label]) => (
+            <div key={field}>
+              <label>{label}</label>
+
+              <input
+                name={field}
+                value={form[field]}
+                onChange={updateField}
+                required={!['trade_name'].includes(field)}
+              />
+            </div>
+          ))}
+
+          <button
+            className="primary"
+            type="submit"
+            disabled={busy}
+          >
+            {busy
+              ? 'A submeter...'
+              : companyStatus === 'rejected'
+                ? 'Reenviar candidatura'
+                : 'Submeter empresa'}
+            {!busy && <ArrowRight size={17} />}
+          </button>
+        </form>
+
+        {error && (
+          <div className="notice" role="alert">
+            {error}
+          </div>
+        )}
+
+        {message && (
+          <div className="notice">
+            {message}
+          </div>
+        )}
+
+        <button
+          className="primary"
+          onClick={onExit}
+          style={{ marginTop: '15px' }}
+        >
+          <LogOut size={17} />
+          Terminar sessão
+        </button>
+      </section>
+    </main>
+  );
+}
+
 /* VERIFICAÇÃO DE PERMISSÕES */
 
 function AccessControl({ session, onExit }) {
