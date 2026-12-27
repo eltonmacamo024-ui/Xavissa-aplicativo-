@@ -1,7 +1,690 @@
-import {useEffect,useState} from 'react'; import {Navigate,Route,Routes,useNavigate} from 'react-router-dom'; import {Activity,ArrowRight,Building2,ChartNoAxesCombined,CreditCard,LayoutDashboard,LockKeyhole,LogOut,Menu,Package,Settings,ShieldCheck,ShoppingCart,Users,X} from 'lucide-react'; import {supabase,isSupabaseConfigured} from './lib/supabase';
-const items=[['Visão geral','/',LayoutDashboard],['Empresas','/empresas',Building2],['Utilizadores','/utilizadores',Users],['Vendas','/vendas',ShoppingCart],['Produtos e stock','/stock',Package],['Indicadores','/indicadores',ChartNoAxesCombined],['Subscrições','/subscricoes',CreditCard],['Auditoria','/auditoria',ShieldCheck],['Actividade','/actividade',Activity],['Configurações','/configuracoes',Settings]];
-function Brand(){return <div className="brand"><div className="mark">X</div><div><b>XAVISSA</b><small>Vender, controlar e crescer.</small></div></div>}
-function Login(){const [contact,setContact]=useState('');const [pin,setPin]=useState('');const [msg,setMsg]=useState('');return <main className="login"><section className="loginbox"><Brand/><p className="eyebrow">PLATAFORMA DE GESTÃO</p><h1>Bem-vindo à XAVISSA</h1><p className="muted">Entre na sua conta para gerir a actividade do seu negócio.</p><form onSubmit={e=>{e.preventDefault();setMsg(!contact.trim()||!/^\\d{6}$/.test(pin)?'Introduza o email ou telefone e um PIN de 6 dígitos.':'A interface está preparada. A validação segura do PIN ainda precisa de ser implementada no backend.')}}><label>Email ou número de telefone</label><input value={contact} onChange={e=>setContact(e.target.value)} placeholder="Email ou telefone"/><label>PIN de acesso</label><input value={pin} onChange={e=>setPin(e.target.value.replace(/\\D/g,'').slice(0,6))} type="password" inputMode="numeric" maxLength="6" placeholder="••••••"/><button className="primary">Entrar <ArrowRight size={17}/></button></form>{msg&&<div className="notice">{msg}</div>}<div className="secure"><LockKeyhole size={14}/> A validação do PIN será feita no backend.</div><footer>© {new Date().getFullYear()} XAVISSA</footer></section></main>}
-function Dashboard(){return <><div className="heading"><div><p className="eyebrow">CENTRO DE CONTROLO</p><h1>Visão geral</h1><p className="muted">Acompanhe a plataforma e aceda às principais áreas de gestão.</p></div><span className="pill">● Núcleo visual inicial</span></div><div className="stats">{[['Empresas registadas',Building2],['Utilizadores',Users],['Vendas',ShoppingCart],['Volume de vendas',ChartNoAxesCombined]].map(([t,I])=><article className="stat" key={t}><div>{t}<I size={18}/></div><strong>—</strong><small>A ligar ao Supabase</small></article>)}</div><section className="panel"><h2>Ambiente Super Administrador</h2><p className="muted">O painel visual está criado. Os dados reais serão ligados após validar as permissões.</p><div className="notice">Nenhuma operação administrativa está activa nesta versão inicial. Isto evita alterações acidentais no Supabase durante a construção.</div></section></>}
-function Shell({session,onExit}){const [open,setOpen]=useState(false);const nav=useNavigate();return <div className="shell"><aside className={open?'sidebar open':'sidebar'}><div className="sidebrand"><Brand/><button className="close mobile" onClick={()=>setOpen(false)}><X/></button></div><p className="eyebrow">PLATAFORMA</p><nav>{items.map(([t,p,I])=><button className={'nav '+(location.pathname===p?'active':'')} key={p} onClick={()=>{nav(p);setOpen(false)}}><I size={18}/>{t}</button>)}</nav><div className="sidebottom"><span><ShieldCheck size={16}/> Área administrativa</span><button className="nav" onClick={onExit}><LogOut size={17}/> Terminar sessão</button></div></aside>{open&&<button className="scrim" onClick={()=>setOpen(false)}/>}<section className="main"><header><button className="mobile menu" onClick={()=>setOpen(true)}><Menu/></button><span className="crumb">XAVISSA / Administração</span><div className="user"><b>Super Administrador</b><small>{session?.user?.email}</small></div></header><main className="content">{!isSupabaseConfigured&&<div className="notice">Configure as variáveis de ambiente do Supabase.</div>}<Routes><Route path="/" element={<Dashboard/>}/>{items.slice(1).map(([t,p])=><Route key={p} path={p} element={<div className="heading"><div><p className="eyebrow">MÓDULO XAVISSA</p><h1>{t}</h1><p className="muted">Área a implementar após validar o esquema e as permissões no Supabase.</p></div></div>}/>)}<Route path="*" element={<Navigate to="/" replace/>}/></Routes></main></section></div>}
-export default function App(){const [session,setSession]=useState(null);const [ready,setReady]=useState(false);useEffect(()=>{if(!supabase){setReady(true);return}supabase.auth.getSession().then(({data})=>{setSession(data.session);setReady(true)});const {data:{subscription}}=supabase.auth.onAuthStateChange((_e,s)=>setSession(s));return()=>subscription.unsubscribe()},[]);if(!ready)return <div className="loading"><div className="mark">X</div><p>A preparar a XAVISSA...</p></div>;if(!session)return <Login/>;return <Shell session={session} onExit={async()=>{await supabase?.auth.signOut();setSession(null)}}/>}
+import { useEffect, useState } from 'react';
+import {
+  Navigate,
+  Route,
+  Routes,
+  useLocation,
+  useNavigate
+} from 'react-router-dom';
+
+import {
+  Activity,
+  ArrowRight,
+  Building2,
+  ChartNoAxesCombined,
+  CreditCard,
+  Eye,
+  EyeOff,
+  LayoutDashboard,
+  LockKeyhole,
+  LogOut,
+  Menu,
+  Package,
+  Settings,
+  ShieldCheck,
+  ShoppingCart,
+  Users,
+  X
+} from 'lucide-react';
+
+import {
+  supabase,
+  isSupabaseConfigured
+} from './lib/supabase';
+
+const items = [
+  ['Visão geral', '/', LayoutDashboard],
+  ['Empresas', '/empresas', Building2],
+  ['Utilizadores', '/utilizadores', Users],
+  ['Vendas', '/vendas', ShoppingCart],
+  ['Produtos e stock', '/stock', Package],
+  ['Indicadores', '/indicadores', ChartNoAxesCombined],
+  ['Subscrições', '/subscricoes', CreditCard],
+  ['Auditoria', '/auditoria', ShieldCheck],
+  ['Actividade', '/actividade', Activity],
+  ['Configurações', '/configuracoes', Settings]
+];
+
+function Brand() {
+  return (
+    <div className="brand">
+      <div className="mark">X</div>
+      <div>
+        <b>XAVISSA</b>
+        <small>Vender, controlar e crescer.</small>
+      </div>
+    </div>
+  );
+}
+
+/* LOGIN */
+
+function Login() {
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState('');
+
+  const navigate = useNavigate();
+
+  async function handleLogin(e) {
+    e.preventDefault();
+    setMsg('');
+
+    if (!isSupabaseConfigured || !supabase) {
+      setMsg('A ligação ao servidor não está configurada.');
+      return;
+    }
+
+    if (!email.trim() || !password) {
+      setMsg('Introduza o email e a palavra-passe.');
+      return;
+    }
+
+    setBusy(true);
+
+    try {
+      const { error } = await supabase.auth.signInWithPassword({
+        email: email.trim(),
+        password
+      });
+
+      if (error) {
+        setMsg('Não foi possível iniciar sessão. Verifique os dados e tente novamente.');
+      }
+    } catch {
+      setMsg('Ocorreu um erro de comunicação. Tente novamente.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleRecovery() {
+    setMsg('');
+
+    if (!email.trim()) {
+      setMsg('Introduza primeiro o seu email para recuperar a palavra-passe.');
+      return;
+    }
+
+    if (!supabase) {
+      setMsg('A ligação ao servidor não está configurada.');
+      return;
+    }
+
+    setBusy(true);
+
+    try {
+      const { error } = await supabase.auth.resetPasswordForEmail(
+        email.trim(),
+        {
+          redirectTo: `${window.location.origin}/reset-password`
+        }
+      );
+
+      if (error) {
+        setMsg('Não foi possível solicitar a recuperação. Verifique a configuração do serviço.');
+      } else {
+        setMsg('Se o endereço estiver registado, receberá um email com as instruções de recuperação.');
+      }
+    } catch {
+      setMsg('Erro de comunicação. Tente novamente.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <main className="login">
+      <section className="loginbox">
+        <Brand />
+
+        <p className="eyebrow">PLATAFORMA DE GESTÃO</p>
+
+        <h1>Bem-vindo à XAVISSA</h1>
+
+        <p className="muted">
+          Entre na sua conta para gerir a actividade do seu negócio.
+        </p>
+
+        <form onSubmit={handleLogin}>
+          <label>Email</label>
+
+          <input
+            type="email"
+            value={email}
+            onChange={e => setEmail(e.target.value)}
+            placeholder="Introduza o seu email"
+            autoComplete="username"
+            required
+          />
+
+          <label>Palavra-passe</label>
+
+          <div style={{ position: 'relative' }}>
+            <input
+              type={showPassword ? 'text' : 'password'}
+              value={password}
+              onChange={e => setPassword(e.target.value)}
+              placeholder="Introduza a sua palavra-passe"
+              autoComplete="current-password"
+              required
+              style={{ paddingRight: '48px', width: '100%' }}
+            />
+
+            <button
+              type="button"
+              onClick={() => setShowPassword(!showPassword)}
+              aria-label={showPassword ? 'Ocultar palavra-passe' : 'Mostrar palavra-passe'}
+              style={{
+                position: 'absolute',
+                right: '10px',
+                top: '50%',
+                transform: 'translateY(-50%)',
+                background: 'transparent',
+                border: 'none',
+                padding: '6px',
+                cursor: 'pointer'
+              }}
+            >
+              {showPassword ? <EyeOff size={19} /> : <Eye size={19} />}
+            </button>
+          </div>
+
+          <button
+            className="primary"
+            type="submit"
+            disabled={busy || !isSupabaseConfigured}
+          >
+            {busy ? 'A verificar...' : 'Entrar'}
+            {!busy && <ArrowRight size={17} />}
+          </button>
+        </form>
+
+        <button
+          type="button"
+          onClick={handleRecovery}
+          disabled={busy}
+          style={{
+            background: 'transparent',
+            border: 'none',
+            cursor: 'pointer',
+            marginTop: '16px',
+            padding: '8px 0',
+            color: 'inherit'
+          }}
+        >
+          Esqueci-me da palavra-passe
+        </button>
+
+        {msg && (
+          <div className="notice" role="alert">
+            {msg}
+          </div>
+        )}
+
+        <div className="secure">
+          <LockKeyhole size={14} />
+          Autenticação protegida pelo Supabase.
+        </div>
+
+        <footer>© {new Date().getFullYear()} XAVISSA</footer>
+      </section>
+    </main>
+  );
+}
+
+/* RECUPERAÇÃO DE PALAVRA-PASSE */
+
+function ResetPassword() {
+  const [password, setPassword] = useState('');
+  const [confirm, setConfirm] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState('');
+  const [success, setSuccess] = useState(false);
+
+  const navigate = useNavigate();
+
+  async function handleReset(e) {
+    e.preventDefault();
+    setMsg('');
+
+    if (password.length < 8) {
+      setMsg('A palavra-passe deve ter pelo menos 8 caracteres.');
+      return;
+    }
+
+    if (password !== confirm) {
+      setMsg('As palavras-passe não coincidem.');
+      return;
+    }
+
+    setBusy(true);
+
+    try {
+      const { error } = await supabase.auth.updateUser({
+        password
+      });
+
+      if (error) {
+        setMsg('Não foi possível actualizar a palavra-passe. Solicite um novo link de recuperação.');
+      } else {
+        setSuccess(true);
+        setMsg('Palavra-passe actualizada com sucesso.');
+      }
+    } catch {
+      setMsg('Ocorreu um erro. Tente novamente.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <main className="login">
+      <section className="loginbox">
+        <Brand />
+
+        <p className="eyebrow">SEGURANÇA DA CONTA</p>
+
+        <h1>Nova palavra-passe</h1>
+
+        <p className="muted">
+          Defina uma nova palavra-passe para a sua conta XAVISSA.
+        </p>
+
+        {!success && (
+          <form onSubmit={handleReset}>
+            <label>Nova palavra-passe</label>
+
+            <input
+              type="password"
+              value={password}
+              onChange={e => setPassword(e.target.value)}
+              autoComplete="new-password"
+              minLength="8"
+              required
+            />
+
+            <label>Confirmar palavra-passe</label>
+
+            <input
+              type="password"
+              value={confirm}
+              onChange={e => setConfirm(e.target.value)}
+              autoComplete="new-password"
+              required
+            />
+
+            <button className="primary" disabled={busy}>
+              {busy ? 'A actualizar...' : 'Actualizar palavra-passe'}
+            </button>
+          </form>
+        )}
+
+        {msg && <div className="notice">{msg}</div>}
+
+        {success && (
+          <button
+            className="primary"
+            onClick={() => navigate('/')}
+          >
+            Voltar ao login
+          </button>
+        )}
+      </section>
+    </main>
+  );
+}
+
+/* ACESSO NÃO AUTORIZADO */
+
+function Unauthorized({ onExit, email }) {
+  return (
+    <main className="login">
+      <section className="loginbox">
+        <Brand />
+
+        <ShieldCheck size={42} />
+
+        <h1>Acesso não autorizado</h1>
+
+        <p className="muted">
+          A sua conta foi autenticada, mas não possui autorização
+          para aceder ao painel Super Administrador.
+        </p>
+
+        <p>{email}</p>
+
+        <button className="primary" onClick={onExit}>
+          <LogOut size={17} />
+          Terminar sessão
+        </button>
+      </section>
+    </main>
+  );
+}
+
+/* DASHBOARD */
+
+function Dashboard() {
+  return (
+    <>
+      <div className="heading">
+        <div>
+          <p className="eyebrow">CENTRO DE CONTROLO</p>
+          <h1>Visão geral</h1>
+          <p className="muted">
+            Acompanhe a plataforma e aceda às principais áreas de gestão.
+          </p>
+        </div>
+
+        <span className="pill">● Núcleo visual inicial</span>
+      </div>
+
+      <div className="stats">
+        {[
+          ['Empresas registadas', Building2],
+          ['Utilizadores', Users],
+          ['Vendas', ShoppingCart],
+          ['Volume de vendas', ChartNoAxesCombined]
+        ].map(([t, I]) => (
+          <article className="stat" key={t}>
+            <div>
+              {t}
+              <I size={18} />
+            </div>
+            <strong>—</strong>
+            <small>A ligar ao Supabase</small>
+          </article>
+        ))}
+      </div>
+
+      <section className="panel">
+        <h2>Ambiente Super Administrador</h2>
+
+        <p className="muted">
+          O painel visual está criado. Os dados reais serão ligados
+          após validar as permissões.
+        </p>
+
+        <div className="notice">
+          Nenhuma operação administrativa está activa nesta versão inicial.
+          Isto evita alterações acidentais no Supabase durante a construção.
+        </div>
+      </section>
+    </>
+  );
+}
+
+/* PAINEL ADMINISTRATIVO */
+
+function Shell({ session, onExit }) {
+  const [open, setOpen] = useState(false);
+
+  const nav = useNavigate();
+  const location = useLocation();
+
+  return (
+    <div className="shell">
+      <aside className={open ? 'sidebar open' : 'sidebar'}>
+        <div className="sidebrand">
+          <Brand />
+
+          <button
+            className="close mobile"
+            onClick={() => setOpen(false)}
+          >
+            <X />
+          </button>
+        </div>
+
+        <p className="eyebrow">PLATAFORMA</p>
+
+        <nav>
+          {items.map(([t, p, I]) => (
+            <button
+              className={'nav ' + (location.pathname === p ? 'active' : '')}
+              key={p}
+              onClick={() => {
+                nav(p);
+                setOpen(false);
+              }}
+            >
+              <I size={18} />
+              {t}
+            </button>
+          ))}
+        </nav>
+
+        <div className="sidebottom">
+          <span>
+            <ShieldCheck size={16} />
+            Área administrativa
+          </span>
+
+          <button className="nav" onClick={onExit}>
+            <LogOut size={17} />
+            Terminar sessão
+          </button>
+        </div>
+      </aside>
+
+      {open && (
+        <button
+          className="scrim"
+          onClick={() => setOpen(false)}
+        />
+      )}
+
+      <section className="main">
+        <header>
+          <button
+            className="mobile menu"
+            onClick={() => setOpen(true)}
+          >
+            <Menu />
+          </button>
+
+          <span className="crumb">
+            XAVISSA / Administração
+          </span>
+
+          <div className="user">
+            <b>Super Administrador</b>
+            <small>{session?.user?.email}</small>
+          </div>
+        </header>
+
+        <main className="content">
+          {!isSupabaseConfigured && (
+            <div className="notice">
+              Configure as variáveis de ambiente do Supabase.
+            </div>
+          )}
+
+          <Routes>
+            <Route path="/" element={<Dashboard />} />
+
+            {items.slice(1).map(([t, p]) => (
+              <Route
+                key={p}
+                path={p}
+                element={
+                  <div className="heading">
+                    <div>
+                      <p className="eyebrow">MÓDULO XAVISSA</p>
+                      <h1>{t}</h1>
+                      <p className="muted">
+                        Área a implementar após validar o esquema
+                        e as permissões no Supabase.
+                      </p>
+                    </div>
+                  </div>
+                }
+              />
+            ))}
+
+            <Route
+              path="*"
+              element={<Navigate to="/" replace />}
+            />
+          </Routes>
+        </main>
+      </section>
+    </div>
+  );
+}
+
+/* VERIFICAÇÃO DE PERMISSÕES */
+
+function AccessControl({ session, onExit }) {
+  const [status, setStatus] = useState('checking');
+
+  useEffect(() => {
+    let active = true;
+
+    async function verifyAccess() {
+      if (!supabase || !session?.user) {
+        if (active) setStatus('denied');
+        return;
+      }
+
+      try {
+        const [platformResult, primaryResult] = await Promise.all([
+          supabase.rpc('is_platform_admin'),
+          supabase.rpc('is_primary_admin')
+        ]);
+
+        if (platformResult.error || primaryResult.error) {
+          throw new Error('Falha na verificação de permissões.');
+        }
+
+        const isPlatformAdmin = platformResult.data === true;
+        const isPrimaryAdmin = primaryResult.data === true;
+
+        if (active) {
+          setStatus(
+            isPlatformAdmin && isPrimaryAdmin
+              ? 'authorized'
+              : 'denied'
+          );
+        }
+      } catch {
+        if (active) setStatus('denied');
+      }
+    }
+
+    setStatus('checking');
+    verifyAccess();
+
+    return () => {
+      active = false;
+    };
+  }, [session?.user?.id]);
+
+  if (status === 'checking') {
+    return (
+      <div className="loading">
+        <div className="mark">X</div>
+        <p>A verificar as permissões da conta...</p>
+      </div>
+    );
+  }
+
+  if (status === 'denied') {
+    return (
+      <Unauthorized
+        email={session?.user?.email}
+        onExit={onExit}
+      />
+    );
+  }
+
+  return (
+    <Shell
+      session={session}
+      onExit={onExit}
+    />
+  );
+}
+
+/* APLICAÇÃO PRINCIPAL */
+
+export default function App() {
+  const [session, setSession] = useState(null);
+  const [ready, setReady] = useState(false);
+
+  useEffect(() => {
+    if (!supabase) {
+      setReady(true);
+      return;
+    }
+
+    let mounted = true;
+
+    supabase.auth.getSession().then(({ data, error }) => {
+      if (!mounted) return;
+
+      setSession(error ? null : data.session);
+      setReady(true);
+    });
+
+    const {
+      data: { subscription }
+    } = supabase.auth.onAuthStateChange((_event, newSession) => {
+      if (mounted) {
+        setSession(newSession);
+      }
+    });
+
+    return () => {
+      mounted = false;
+      subscription.unsubscribe();
+    };
+  }, []);
+
+  async function handleExit() {
+    if (supabase) {
+      await supabase.auth.signOut();
+    }
+
+    setSession(null);
+  }
+
+  if (!ready) {
+    return (
+      <div className="loading">
+        <div className="mark">X</div>
+        <p>A preparar a XAVISSA...</p>
+      </div>
+    );
+  }
+
+  return (
+    <Routes>
+      <Route
+        path="/reset-password"
+        element={
+          session
+            ? <ResetPassword />
+            : <ResetPassword />
+        }
+      />
+
+      <Route
+        path="*"
+        element={
+          !session
+            ? <Login />
+            : (
+              <AccessControl
+                session={session}
+                onExit={handleExit}
+              />
+            )
+        }
+      />
+    </Routes>
+  );
+}
