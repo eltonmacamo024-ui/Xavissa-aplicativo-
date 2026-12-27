@@ -63,22 +63,27 @@ function Brand() {
   );
 }
 
-/* LOGIN */
+/* LOGIN E REGISTO DE CONTAS */
 
 function Login() {
+  const [mode, setMode] = useState('login');
+
+  const [name, setName] = useState('');
+  const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+
   const [showPassword, setShowPassword] = useState(false);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState('');
-
-  const navigate = useNavigate();
+  const [success, setSuccess] = useState(false);
 
   async function handleLogin(e) {
     e.preventDefault();
     setMsg('');
 
-    if (!isSupabaseConfigured || !supabase) {
+    if (!supabase || !isSupabaseConfigured) {
       setMsg('A ligação ao servidor não está configurada.');
       return;
     }
@@ -101,6 +106,68 @@ function Login() {
       }
     } catch {
       setMsg('Ocorreu um erro de comunicação. Tente novamente.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleRegister(e) {
+    e.preventDefault();
+    setMsg('');
+    setSuccess(false);
+
+    if (!supabase || !isSupabaseConfigured) {
+      setMsg('A ligação ao servidor não está configurada.');
+      return;
+    }
+
+    if (!name.trim() || !phone.trim() || !email.trim()) {
+      setMsg('Preencha todos os campos.');
+      return;
+    }
+
+    if (password.length < 8) {
+      setMsg('A palavra-passe deve ter pelo menos 8 caracteres.');
+      return;
+    }
+
+    if (password !== confirmPassword) {
+      setMsg('As palavras-passe não coincidem.');
+      return;
+    }
+
+    setBusy(true);
+
+    try {
+      const { data, error } = await supabase.auth.signUp({
+        email: email.trim(),
+        password,
+        options: {
+          data: {
+            full_name: name.trim(),
+            phone: phone.trim()
+          },
+          emailRedirectTo: window.location.origin
+        }
+      });
+
+      if (error) {
+        throw error;
+      }
+
+      if (data.user) {
+        setSuccess(true);
+        setMsg(
+          'A sua conta foi criada. Consulte o seu email e confirme o endereço para continuar com o registo da empresa.'
+        );
+      }
+
+    } catch (err) {
+      console.error('Erro no registo:', err);
+
+      setMsg(
+        'Não foi possível criar a conta. Verifique os dados e tente novamente.'
+      );
     } finally {
       setBusy(false);
     }
@@ -141,6 +208,12 @@ function Login() {
     }
   }
 
+  function changeMode(newMode) {
+    setMode(newMode);
+    setMsg('');
+    setSuccess(false);
+  }
+
   return (
     <main className="login">
       <section className="loginbox">
@@ -148,87 +221,215 @@ function Login() {
 
         <p className="eyebrow">PLATAFORMA DE GESTÃO</p>
 
-        <h1>Bem-vindo à XAVISSA</h1>
+        <h1>
+          {mode === 'login'
+            ? 'Bem-vindo à XAVISSA'
+            : 'Registar a minha empresa'}
+        </h1>
 
         <p className="muted">
-          Entre na sua conta para gerir a actividade do seu negócio.
+          {mode === 'login'
+            ? 'Entre na sua conta para gerir a actividade do seu negócio.'
+            : 'Crie uma conta para submeter a sua empresa à avaliação da XAVISSA.'}
         </p>
 
-        <form onSubmit={handleLogin}>
-          <label>Email</label>
+        {mode === 'login' ? (
+          <form onSubmit={handleLogin}>
+            <label>Email</label>
 
-          <input
-            type="email"
-            value={email}
-            onChange={e => setEmail(e.target.value)}
-            placeholder="Introduza o seu email"
-            autoComplete="username"
-            required
-          />
-
-          <label>Palavra-passe</label>
-
-          <div style={{ position: 'relative' }}>
             <input
-              type={showPassword ? 'text' : 'password'}
+              type="email"
+              value={email}
+              onChange={e => setEmail(e.target.value)}
+              placeholder="Introduza o seu email"
+              autoComplete="username"
+              required
+            />
+
+            <label>Palavra-passe</label>
+
+            <div style={{ position: 'relative' }}>
+              <input
+                type={showPassword ? 'text' : 'password'}
+                value={password}
+                onChange={e => setPassword(e.target.value)}
+                placeholder="Introduza a sua palavra-passe"
+                autoComplete="current-password"
+                required
+                style={{ paddingRight: '48px', width: '100%' }}
+              />
+
+              <button
+                type="button"
+                onClick={() => setShowPassword(!showPassword)}
+                aria-label="Mostrar ou ocultar palavra-passe"
+                style={{
+                  position: 'absolute',
+                  right: '10px',
+                  top: '50%',
+                  transform: 'translateY(-50%)',
+                  background: 'transparent',
+                  border: 'none',
+                  padding: '6px',
+                  cursor: 'pointer'
+                }}
+              >
+                {showPassword
+                  ? <EyeOff size={19} />
+                  : <Eye size={19} />}
+              </button>
+            </div>
+
+            <button
+              className="primary"
+              type="submit"
+              disabled={busy || !isSupabaseConfigured}
+            >
+              {busy ? 'A verificar...' : 'Entrar'}
+              {!busy && <ArrowRight size={17} />}
+            </button>
+          </form>
+        ) : (
+          <form onSubmit={handleRegister}>
+            <label>Nome completo</label>
+
+            <input
+              type="text"
+              value={name}
+              onChange={e => setName(e.target.value)}
+              placeholder="Nome do responsável"
+              autoComplete="name"
+              required
+            />
+
+            <label>Telefone</label>
+
+            <input
+              type="tel"
+              value={phone}
+              onChange={e => setPhone(e.target.value)}
+              placeholder="+258..."
+              autoComplete="tel"
+              required
+            />
+
+            <label>Email</label>
+
+            <input
+              type="email"
+              value={email}
+              onChange={e => setEmail(e.target.value)}
+              placeholder="Email de acesso"
+              autoComplete="email"
+              required
+            />
+
+            <label>Palavra-passe</label>
+
+            <input
+              type="password"
               value={password}
               onChange={e => setPassword(e.target.value)}
-              placeholder="Introduza a sua palavra-passe"
-              autoComplete="current-password"
+              placeholder="Mínimo de 8 caracteres"
+              autoComplete="new-password"
+              minLength="8"
               required
-              style={{ paddingRight: '48px', width: '100%' }}
+            />
+
+            <label>Confirmar palavra-passe</label>
+
+            <input
+              type="password"
+              value={confirmPassword}
+              onChange={e => setConfirmPassword(e.target.value)}
+              placeholder="Repita a palavra-passe"
+              autoComplete="new-password"
+              required
             />
 
             <button
-              type="button"
-              onClick={() => setShowPassword(!showPassword)}
-              aria-label={showPassword ? 'Ocultar palavra-passe' : 'Mostrar palavra-passe'}
-              style={{
-                position: 'absolute',
-                right: '10px',
-                top: '50%',
-                transform: 'translateY(-50%)',
-                background: 'transparent',
-                border: 'none',
-                padding: '6px',
-                cursor: 'pointer'
-              }}
+              className="primary"
+              type="submit"
+              disabled={busy || !isSupabaseConfigured}
             >
-              {showPassword ? <EyeOff size={19} /> : <Eye size={19} />}
+              {busy ? 'A criar conta...' : 'Criar conta'}
+              {!busy && <ArrowRight size={17} />}
             </button>
-          </div>
-
-          <button
-            className="primary"
-            type="submit"
-            disabled={busy || !isSupabaseConfigured}
-          >
-            {busy ? 'A verificar...' : 'Entrar'}
-            {!busy && <ArrowRight size={17} />}
-          </button>
-        </form>
-
-        <button
-          type="button"
-          onClick={handleRecovery}
-          disabled={busy}
-          style={{
-            background: 'transparent',
-            border: 'none',
-            cursor: 'pointer',
-            marginTop: '16px',
-            padding: '8px 0',
-            color: 'inherit'
-          }}
-        >
-          Esqueci-me da palavra-passe
-        </button>
+          </form>
+        )}
 
         {msg && (
           <div className="notice" role="alert">
             {msg}
           </div>
         )}
+
+        {success && (
+          <div className="secure">
+            <ShieldCheck size={17} />
+            Próximo passo: confirmar o email.
+          </div>
+        )}
+
+        {!success && mode === 'login' && (
+          <button
+            type="button"
+            onClick={handleRecovery}
+            disabled={busy}
+            style={{
+              background: 'transparent',
+              border: 'none',
+              cursor: 'pointer',
+              marginTop: '16px',
+              padding: '8px 0',
+              color: 'inherit'
+            }}
+          >
+            Esqueci-me da palavra-passe
+          </button>
+        )}
+
+        <div style={{ marginTop: '20px', textAlign: 'center' }}>
+          {mode === 'login' ? (
+            <>
+              <p className="muted">
+                Ainda não tem uma conta empresarial?
+              </p>
+
+              <button
+                type="button"
+                onClick={() => changeMode('register')}
+                disabled={busy}
+                style={{
+                  background: 'transparent',
+                  border: 'none',
+                  color: 'inherit',
+                  fontWeight: 'bold',
+                  cursor: 'pointer',
+                  padding: '8px'
+                }}
+              >
+                Registar a minha empresa
+              </button>
+            </>
+          ) : (
+            <button
+              type="button"
+              onClick={() => changeMode('login')}
+              disabled={busy}
+              style={{
+                background: 'transparent',
+                border: 'none',
+                color: 'inherit',
+                fontWeight: 'bold',
+                cursor: 'pointer',
+                padding: '8px'
+              }}
+            >
+              Já tenho conta. Entrar
+            </button>
+          )}
+        </div>
 
         <div className="secure">
           <LockKeyhole size={14} />
@@ -240,7 +441,6 @@ function Login() {
     </main>
   );
 }
-
 /* RECUPERAÇÃO DE PALAVRA-PASSE */
 
 function ResetPassword() {
