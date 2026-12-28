@@ -1214,28 +1214,80 @@ function Empresas() {
           <section className="panel company-detail-panel">
             <h2>Situação administrativa</h2>
 
-            <div className="company-fields">
-              <div>
-                <small>Estado</small>
-                <strong>{statusLabel(selected.status)}</strong>
-              </div>
+       <div className="company-fields">
+  <div>
+    <small>Estado</small>
+    <strong>{statusLabel(selected.status)}</strong>
+  </div>
+  <div>
+    <small>Data de aprovação</small>
+    <strong>{formatDate(selected.approved_at)}</strong>
+  </div>
+  <div>
+    <small>Motivo de rejeição</small>
+    <strong>{selected.rejection_reason || 'Não aplicável'}</strong>
+  </div>
+  <div>
+    <small>Motivo de suspensão</small>
+    <strong>{selected.suspension_reason || 'Não aplicável'}</strong>
+  </div>
+</div>
 
-              <div>
-                <small>Data de aprovação</small>
-                <strong>{formatDate(selected.approved_at)}</strong>
-              </div>
+{actionMsg && (
 
-              <div>
-                <small>Motivo de rejeição</small>
-                <strong>{selected.rejection_reason || 'Não aplicável'}</strong>
-              </div>
+  <div className="notice" role="status">
+    {actionMsg}
+  </div>
+)}
 
-              <div>
-                <small>Motivo de suspensão</small>
-                <strong>{selected.suspension_reason || 'Não aplicável'}</strong>
-              </div>
-            </div>
-          </section>
+{selected.status === ‘pending’ && (
+
+  <div style={{ marginTop: '24px', display: 'grid', gap: '14px' }}>
+    <h3>Decisão administrativa</h3>
+<button
+  className="primary"
+  onClick={handleApprove}
+  disabled={actionBusy}
+>
+  {actionBusy ? 'A processar...' : 'Aprovar candidatura'}
+</button>
+<label htmlFor="rejectionNote">Motivo da rejeição</label>
+<textarea
+  id="rejectionNote"
+  value={rejectionNote}
+  onChange={e => setRejectionNote(e.target.value)}
+  placeholder="Explique claramente o motivo da rejeição..."
+  rows={4}
+  disabled={actionBusy}
+  style={{
+    width: '100%',
+    padding: '14px',
+    borderRadius: '12px',
+    border: '1px solid #dce3dc',
+    resize: 'vertical',
+    font: 'inherit'
+  }}
+/>
+<button
+  type="button"
+  onClick={handleReject}
+  disabled={actionBusy || rejectionNote.trim().length < 5}
+  style={{
+    padding: '14px',
+    borderRadius: '12px',
+    border: '1px solid #b42318',
+    color: '#b42318',
+    background: '#fff',
+    fontWeight: 'bold',
+    cursor: 'pointer',
+    opacity: actionBusy || rejectionNote.trim().length < 5 ? 0.5 : 1
+  }}
+>
+  {actionBusy ? 'A processar...' : 'Rejeitar candidatura'}
+</button>
+  </div>
+)}
+</section>
         </>
       )}
     </section>
