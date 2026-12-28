@@ -1955,7 +1955,11 @@ function Utilizadores() {
     const labels = { approve: 'aprovar', reject: 'rejeitar', suspend: 'suspender', reactivate: 'reactivar' };
     const verb = labels[action];
     if (!window.confirm(`Confirma que pretende ${verb} a conta de ${selected.full_name}?`)) return;
-
+    
+if (['reject', 'suspend', 'reactivate'].includes(action) && reason.trim().length < 5) {
+  setError('Introduza um motivo com pelo menos cinco caracteres.');
+  return;
+}
     setBusy(true); setError(''); setMessage('');
     try {
       const rpcCalls = {
