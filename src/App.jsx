@@ -44,6 +44,7 @@ const items = [
   ['Visão geral', '/', LayoutDashboard],
   ['Empresas', '/empresas', Building2],
   ['Utilizadores', '/utilizadores', Users],
+  ['Sistemas', '/sistemas', Package],
   ['Vendas', '/vendas', ShoppingCart],
   ['Produtos e stock', '/stock', Package],
   ['Indicadores', '/indicadores', ChartNoAxesCombined],
@@ -1861,7 +1862,7 @@ function Utilizadores() {
   const [selected, setSelected] = useState(null);
   const [history, setHistory] = useState([]);
   const [search, setSearch] = useState('');
-  const [filter, setFilter] = useState('all');
+  const [view, setView] = useState('all');
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -1873,39 +1874,27 @@ function Utilizadores() {
       setLoading(false);
       return;
     }
-
     setLoading(true);
     setError('');
-
     try {
       const [usersResult, membersResult, companiesResult] = await Promise.all([
-        supabase
-          .from('user_profiles')
+        supabase.from('user_profiles')
           .select('id, full_name, phone, avatar_url, platform_role, account_status, created_at, updated_at')
           .order('created_at', { ascending: false }),
-        supabase
-          .from('company_members')
+        supabase.from('company_members')
           .select('id, company_id, user_id, status, is_primary_manager, created_at'),
-        supabase
-          .from('companies')
-          .select('id, name, trade_name, status')
+        supabase.from('companies').select('id, name, trade_name, status')
       ]);
-
       if (usersResult.error) throw usersResult.error;
       if (membersResult.error) throw membersResult.error;
       if (companiesResult.error) throw companiesResult.error;
-
       setUsers(usersResult.data || []);
       setMemberships(membersResult.data || []);
       setCompanies(companiesResult.data || []);
-
-      if (selected) {
-        const refreshed = (usersResult.data || []).find((item) => item.id === selected.id);
-        setSelected(refreshed || null);
-      }
+      if (selected) setSelected((usersResult.data || []).find((u) => u.id === selected.id) || null);
     } catch (err) {
       console.error('Erro ao carregar utilizadores:', err);
-      setError(err?.message || 'Não foi possível carregar os utilizadores. Verifique as permissões RLS.');
+      setError(err?.message || 'Não foi possível carregar os dados. Verifique as permissões RLS.');
     } finally {
       setLoading(false);
     }
@@ -1913,46 +1902,42 @@ function Utilizadores() {
 
   async function loadUserHistory(userId) {
     setHistory([]);
-    const { data, error } = await supabase
+    const { data, error: historyError } = await supabase
       .from('audit_logs')
       .select('id, action, entity_type, entity_id, old_data, new_data, reason, created_at, user_id')
       .eq('entity_id', userId)
-      .order('created_at', { ascending: false })
-      .limit(30);
-
-    if (error) {
-      console.warn('Histórico do utilizador indisponível:', error);
+      .order('created_at', { ascending: false }).limit(30);
+    if (historyError) {
+      console.warn('Histórico indisponível:', historyError);
       return;
     }
     setHistory(data || []);
   }
 
-  useEffect(() => {
-    loadUsers();
-  }, []);
+  useEffect(() => { loadUsers(); }, []);
 
-  const selectedMemberships = selected
-    ? memberships.filter((item) => item.user_id === selected.id)
-    : [];
+  const counts = {
+    all: users.length,
+    pending: users.filter((u) => u.account_status === 'pending').length,
+    approved: users.filter((u) => u.account_status === 'approved').length,
+    suspended: users.filter((u) => u.account_status === 'suspended').length,
+    admins: users.filter((u) => u.platform_role === 'platform_admin').length,
+    members: memberships.length
+  };
 
   const filteredUsers = users.filter((user) => {
     const term = search.trim().toLowerCase();
     const matchesSearch = !term || [user.full_name, user.phone, user.id, user.platform_role]
-      .some((value) => String(value || '').toLowerCase().includes(term));
-    const matchesFilter = filter === 'all' || user.account_status === filter;
-    return matchesSearch && matchesFilter;
+      .some((v) => String(v || '').toLowerCase().includes(term));
+    let matchesView = true;
+    if (['pending', 'approved', 'suspended'].includes(view)) matchesView = user.account_status === view;
+    if (view === 'admins') matchesView = user.platform_role === 'platform_admin';
+    if (view === 'members') matchesView = memberships.some((m) => m.user_id === user.id);
+    return matchesSearch && matchesView;
   });
-
-  const counts = {
-    all: users.length,
-    pending: users.filter((item) => item.account_status === 'pending').length,
-    approved: users.filter((item) => item.account_status === 'approved').length,
-    suspended: users.filter((item) => item.account_status === 'suspended').length
-  };
 
   async function handleAccountAction(action) {
     if (!selected || selected.account_status !== 'pending') return;
-
     let rejectionNote = null;
     if (action === 'reject') {
       rejectionNote = window.prompt('Indique o motivo da rejeição (mínimo 5 caracteres):');
@@ -1962,200 +1947,186 @@ function Utilizadores() {
         return;
       }
     }
-
     const verb = action === 'approve' ? 'aprovar' : 'rejeitar';
     if (!window.confirm(`Confirma que pretende ${verb} a conta de ${selected.full_name}?`)) return;
-
-    setBusy(true);
-    setError('');
-    setMessage('');
+    setBusy(true); setError(''); setMessage('');
     try {
-      const { error } = action === 'approve'
+      const result = action === 'approve'
         ? await supabase.rpc('approve_user_account', { target_user: selected.id })
-        : await supabase.rpc('reject_user_account', {
-            target_user: selected.id,
-            rejection_note: rejectionNote.trim()
-          });
-
-      if (error) throw error;
-
-      setMessage(action === 'approve'
-        ? 'Conta aprovada com sucesso.'
-        : 'Conta rejeitada. O estado foi actualizado para suspenso.');
+        : await supabase.rpc('reject_user_account', { target_user: selected.id, rejection_note: rejectionNote.trim() });
+      if (result.error) throw result.error;
+      setMessage(action === 'approve' ? 'Conta aprovada com sucesso.' : 'Conta rejeitada e colocada no estado suspenso.');
       await loadUsers();
-      const { data } = await supabase
-        .from('audit_logs')
-        .select('id, action, entity_type, entity_id, old_data, new_data, reason, created_at, user_id')
-        .eq('entity_id', selected.id)
-        .order('created_at', { ascending: false })
-        .limit(30);
-      setHistory(data || []);
+      await loadUserHistory(selected.id);
     } catch (err) {
       console.error(`Erro ao ${verb} conta:`, err);
       setError(err?.message || `Não foi possível ${verb} esta conta.`);
-    } finally {
-      setBusy(false);
-    }
+    } finally { setBusy(false); }
   }
 
-  function formatDate(value) {
-    if (!value) return 'Não disponível';
-    return new Intl.DateTimeFormat('pt-PT', {
-      dateStyle: 'medium', timeStyle: 'short'
-    }).format(new Date(value));
-  }
-
-  function statusLabel(status) {
-    return ({ pending: 'Pendente', approved: 'Aprovada', suspended: 'Suspensa' })[status] || status || 'Desconhecido';
-  }
-
-  const cardStyle = {
-    background: '#fff', border: '1px solid #e5e7eb', borderRadius: 14,
-    padding: 16, minWidth: 0
-  };
-  const buttonStyle = {
-    border: '1px solid #d1d5db', borderRadius: 9, padding: '9px 12px',
-    background: '#fff', cursor: 'pointer', fontWeight: 600
-  };
+  const formatDate = (value) => !value ? 'Não disponível' : new Intl.DateTimeFormat('pt-PT', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value));
+  const statusLabel = (status) => ({ pending: 'Pendente', approved: 'Aprovada', suspended: 'Suspensa' })[status] || status || 'Desconhecido';
+  const cardStyle = { background: '#fff', border: '1px solid #e5e7eb', borderRadius: 14, padding: 16, minWidth: 0 };
+  const buttonStyle = { border: '1px solid #d1d5db', borderRadius: 9, padding: '9px 12px', background: '#fff', cursor: 'pointer', fontWeight: 600 };
+  const tabs = [
+    ['all', 'Todas as contas', counts.all], ['pending', 'Aprovação pendente', counts.pending],
+    ['approved', 'Aprovadas', counts.approved], ['suspended', 'Suspensas/rejeitadas', counts.suspended],
+    ['members', 'Com associações', counts.members], ['admins', 'Administradores', counts.admins]
+  ];
 
   return (
     <section>
       <div className="heading" style={{ alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-        <div>
-          <p className="eyebrow">ADMINISTRAÇÃO DA PLATAFORMA</p>
-          <h1>Utilizadores</h1>
-          <p className="muted">Contas registadas no XAVISSA, aprovação e acompanhamento das associações empresariais.</p>
-        </div>
-        <button style={buttonStyle} onClick={loadUsers} disabled={loading}>
-          <RefreshCw size={15} style={{ verticalAlign: 'middle', marginRight: 6 }} />
-          Actualizar
-        </button>
+        <div><p className="eyebrow">ADMINISTRAÇÃO DA PLATAFORMA</p><h1>Utilizadores</h1>
+          <p className="muted">Administração das contas da plataforma e consulta das associações empresariais.</p></div>
+        <button style={buttonStyle} onClick={loadUsers} disabled={loading}><RefreshCw size={15} style={{ verticalAlign: 'middle', marginRight: 6 }} />Actualizar</button>
       </div>
-
       {error && <div className="notice" role="alert">{error}</div>}
       {message && <div className="notice" role="status">{message}</div>}
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(145px, 1fr))', gap: 12, margin: '18px 0' }}>
         {[
-          ['Total de contas', counts.all],
-          ['Pendentes', counts.pending],
-          ['Aprovadas', counts.approved],
-          ['Suspensas/rejeitadas', counts.suspended]
-        ].map(([label, value]) => (
-          <div key={label} style={cardStyle}>
-            <small className="muted">{label}</small>
-            <div style={{ fontSize: 27, fontWeight: 750, marginTop: 5 }}>{loading ? '…' : value}</div>
-          </div>
-        ))}
+          ['Total de contas', counts.all], ['Aguardam aprovação', counts.pending],
+          ['Aprovadas', counts.approved], ['Suspensas/rejeitadas', counts.suspended],
+          ['Administradores', counts.admins], ['Associações empresariais', counts.members]
+        ].map(([label, value]) => <div key={label} style={cardStyle}><small className="muted">{label}</small><div style={{ fontSize: 27, fontWeight: 750, marginTop: 5 }}>{loading ? '…' : value}</div></div>)}
       </div>
 
       <div style={{ ...cardStyle, marginBottom: 16 }}>
-        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
-          <div style={{ position: 'relative', flex: '1 1 230px' }}>
-            <Search size={17} style={{ position: 'absolute', left: 11, top: 12, opacity: .55 }} />
-            <input
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
-              placeholder="Pesquisar por nome, telefone ou ID"
-              aria-label="Pesquisar utilizadores"
-              style={{ width: '100%', boxSizing: 'border-box', padding: '10px 12px 10px 36px', border: '1px solid #d1d5db', borderRadius: 9 }}
-            />
-          </div>
-          <select value={filter} onChange={(event) => setFilter(event.target.value)} style={{ ...buttonStyle, minWidth: 145 }}>
-            <option value="all">Todos os estados</option>
-            <option value="pending">Pendentes</option>
-            <option value="approved">Aprovados</option>
-            <option value="suspended">Suspensos/rejeitados</option>
-          </select>
+        <div style={{ display: 'flex', gap: 8, overflowX: 'auto', paddingBottom: 10, marginBottom: 10 }}>
+          {tabs.map(([key, label, count]) => <button key={key} onClick={() => { setView(key); setSelected(null); setHistory([]); }} style={{ ...buttonStyle, flex: '0 0 auto', borderColor: view === key ? '#315b45' : '#d1d5db', background: view === key ? '#edf4ef' : '#fff', color: view === key ? '#244b37' : '#26352c' }}>{label} ({count})</button>)}
+        </div>
+        <div style={{ position: 'relative' }}><Search size={17} style={{ position: 'absolute', left: 11, top: 12, opacity: .55 }} />
+          <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Pesquisar por nome, telefone ou ID" aria-label="Pesquisar utilizadores" style={{ width: '100%', boxSizing: 'border-box', padding: '10px 12px 10px 36px', border: '1px solid #d1d5db', borderRadius: 9 }} />
         </div>
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: selected ? 'minmax(0, 1.35fr) minmax(280px, .9fr)' : '1fr', gap: 16, alignItems: 'start' }}>
-        <div style={{ ...cardStyle, overflowX: 'auto' }}>
-          <h2 style={{ fontSize: 17, margin: '0 0 14px' }}>Contas registadas</h2>
-          {loading ? <p className="muted">A carregar utilizadores…</p> : filteredUsers.length === 0 ? (
-            <p className="muted">Não foram encontrados utilizadores para este filtro.</p>
-          ) : (
-            <div style={{ display: 'grid', gap: 8, minWidth: 260 }}>
-              {filteredUsers.map((user) => (
-                <button
-                  key={user.id}
-                  onClick={() => { setSelected(user); loadUserHistory(user.id); setMessage(''); setError(''); }}
-                  style={{ textAlign: 'left', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, padding: 12, border: selected?.id === user.id ? '2px solid #315b45' : '1px solid #e5e7eb', borderRadius: 10, background: selected?.id === user.id ? '#f3f7f4' : '#fff', cursor: 'pointer' }}
-                >
-                  <span style={{ minWidth: 0 }}>
-                    <strong style={{ display: 'block', overflowWrap: 'anywhere' }}>{user.full_name || 'Sem nome'}</strong>
+      <style>{`
+        .user-detail-backdrop {
+          position: fixed;
+          inset: 0;
+          z-index: 1200;
+          display: flex;
+          justify-content: center;
+          align-items: center;
+          padding: 24px;
+          background: rgba(15, 23, 18, .48);
+          box-sizing: border-box;
+        }
+        .user-detail-panel {
+          width: min(760px, 100%);
+          max-height: min(88vh, 900px);
+          overflow-y: auto;
+          overscroll-behavior: contain;
+          background: #fff;
+          border: 1px solid #e5e7eb;
+          border-radius: 18px;
+          padding: 22px;
+          box-sizing: border-box;
+          overflow-wrap: anywhere;
+          box-shadow: 0 20px 60px rgba(0, 0, 0, .2);
+        }
+        .user-detail-header {
+          position: sticky;
+          top: -22px;
+          z-index: 2;
+          display: flex;
+          justify-content: space-between;
+          align-items: center;
+          gap: 12px;
+          margin: -22px -22px 18px;
+          padding: 18px 22px;
+          background: #fff;
+          border-bottom: 1px solid #e5e7eb;
+        }
+        @media (max-width: 640px) {
+          .user-detail-backdrop {
+            display: block;
+            padding: 0;
+            background: #f3f5f3;
+          }
+          .user-detail-panel {
+            width: 100%;
+            height: 100dvh;
+            max-height: 100dvh;
+            min-height: 100vh;
+            border: 0;
+            border-radius: 0;
+            padding: 18px 16px calc(24px + env(safe-area-inset-bottom));
+            box-shadow: none;
+          }
+          .user-detail-header {
+            top: -18px;
+            margin: -18px -16px 18px;
+            padding: 14px 16px;
+          }
+        }
+      `}</style>
+
+      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 16, alignItems: 'start' }}>
+        <div style={cardStyle}>
+          <h2 style={{ fontSize: 17, margin: '0 0 14px' }}>{tabs.find((t) => t[0] === view)?.[1] || 'Contas registadas'}</h2>
+          {loading ? <p className="muted">A carregar utilizadores…</p> : filteredUsers.length === 0 ? <p className="muted">Não existem registos nesta categoria.</p> : (
+            <div style={{ display: 'grid', gap: 8 }}>
+              {filteredUsers.map((user) => {
+                const userMemberships = memberships.filter((m) => m.user_id === user.id);
+                return <button key={user.id} onClick={() => { setSelected(user); loadUserHistory(user.id); setMessage(''); setError(''); }} style={{ textAlign: 'left', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, padding: 12, border: selected?.id === user.id ? '2px solid #315b45' : '1px solid #e5e7eb', borderRadius: 10, background: selected?.id === user.id ? '#f3f7f4' : '#fff', cursor: 'pointer' }}>
+                  <span style={{ minWidth: 0 }}><strong style={{ display: 'block', overflowWrap: 'anywhere' }}>{user.full_name || 'Sem nome'}</strong>
                     <small className="muted">{user.phone || 'Sem telefone'} · {user.platform_role}</small>
-                    <small className="muted" style={{ display: 'block' }}>Registo: {formatDate(user.created_at)}</small>
-                  </span>
-                  <span style={{ whiteSpace: 'nowrap', fontSize: 12, fontWeight: 700 }}>{statusLabel(user.account_status)} <ChevronRight size={14} style={{ verticalAlign: 'middle' }} /></span>
-                </button>
-              ))}
+                    <small className="muted" style={{ display: 'block' }}>{userMemberships.length} associação(ões) · Registo: {formatDate(user.created_at)}</small>
+                  </span><span style={{ whiteSpace: 'nowrap', fontSize: 12, fontWeight: 700 }}>{statusLabel(user.account_status)} <ChevronRight size={14} style={{ verticalAlign: 'middle' }} /></span>
+                </button>;
+              })}
             </div>
           )}
         </div>
 
-        {selected && (
-          <aside style={{ ...cardStyle, position: 'relative' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-              <h2 style={{ fontSize: 17, margin: 0 }}>Ficha do utilizador</h2>
-              <button style={buttonStyle} onClick={() => { setSelected(null); setHistory([]); }}>Fechar</button>
-            </div>
-            <h3 style={{ marginBottom: 5 }}>{selected.full_name}</h3>
-            <p className="muted" style={{ fontSize: 12, overflowWrap: 'anywhere' }}>ID: {selected.id}</p>
-            <div style={{ display: 'grid', gap: 8, fontSize: 14 }}>
-              <div><b>Telefone:</b> {selected.phone || 'Não indicado'}</div>
-              <div><b>Função na plataforma:</b> {selected.platform_role}</div>
-              <div><b>Estado:</b> {statusLabel(selected.account_status)}</div>
-              <div><b>Registado em:</b> {formatDate(selected.created_at)}</div>
-              <div><b>Última actualização:</b> {formatDate(selected.updated_at)}</div>
-            </div>
-
-            {selected.account_status === 'pending' && (
-              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 16 }}>
-                <button className="primary" disabled={busy} onClick={() => handleAccountAction('approve')}>
-                  {busy ? 'A processar…' : 'Aprovar conta'}
-                </button>
-                <button style={{ ...buttonStyle, color: '#9b2525' }} disabled={busy} onClick={() => handleAccountAction('reject')}>
-                  Rejeitar
-                </button>
-              </div>
-            )}
-
-            <hr style={{ border: 0, borderTop: '1px solid #e5e7eb', margin: '18px 0' }} />
-            <h3 style={{ fontSize: 15 }}>Associações empresariais</h3>
-            {selectedMemberships.length === 0 ? <p className="muted">Sem associações registadas.</p> : (
-              <div style={{ display: 'grid', gap: 9 }}>
-                {selectedMemberships.map((membership) => {
-                  const company = companies.find((item) => item.id === membership.company_id);
-                  return <div key={membership.id} style={{ padding: 10, background: '#f8faf9', borderRadius: 9 }}>
-                    <strong>{company?.trade_name || company?.name || 'Empresa não identificada'}</strong>
-                    <small style={{ display: 'block' }} className="muted">{membership.is_primary_manager ? 'Gestor principal' : 'Membro'} · {membership.status}</small>
-                    <small style={{ display: 'block' }} className="muted">Empresa: {company?.status || 'Estado indisponível'}</small>
-                  </div>;
-                })}
-              </div>
-            )}
-
-            <hr style={{ border: 0, borderTop: '1px solid #e5e7eb', margin: '18px 0' }} />
-            <h3 style={{ fontSize: 15 }}>Histórico administrativo</h3>
-            {history.length === 0 ? <p className="muted">Sem registos de auditoria associados ou histórico indisponível.</p> : (
-              <div style={{ display: 'grid', gap: 9 }}>
-                {history.map((entry) => <div key={entry.id} style={{ padding: 9, background: '#f8faf9', borderRadius: 8 }}>
-                  <strong>{String(entry.action || 'Operação').replaceAll('_', ' ')}</strong>
-                  <small className="muted" style={{ display: 'block' }}>{formatDate(entry.created_at)}</small>
-                  {entry.reason && <small className="muted" style={{ display: 'block' }}>Motivo: {entry.reason}</small>}
-                </div>)}
-              </div>
-            )}
-          </aside>
-        )}
+        {selected && <div className="user-detail-backdrop" onClick={() => { setSelected(null); setHistory([]); }}>
+          <section className="user-detail-panel" role="dialog" aria-modal="true" aria-labelledby="user-detail-title" onClick={(event) => event.stopPropagation()}>
+          <div className="user-detail-header"><h2 id="user-detail-title" style={{ fontSize: 17, margin: 0 }}>Ficha do utilizador</h2><button style={buttonStyle} onClick={() => { setSelected(null); setHistory([]); }}>Fechar</button></div>
+          <h3>{selected.full_name}</h3><p className="muted" style={{ fontSize: 12 }}>ID: {selected.id}</p>
+          <div style={{ display: 'grid', gap: 8, fontSize: 14 }}>
+            <div><b>Telefone:</b> {selected.phone || 'Não indicado'}</div><div><b>Função na plataforma:</b> {selected.platform_role}</div>
+            <div><b>Estado:</b> {statusLabel(selected.account_status)}</div><div><b>Registado em:</b> {formatDate(selected.created_at)}</div><div><b>Última actualização:</b> {formatDate(selected.updated_at)}</div>
+          </div>
+          {selected.account_status === 'pending' && <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 16 }}>
+            <button className="primary" disabled={busy} onClick={() => handleAccountAction('approve')}>{busy ? 'A processar…' : 'Aprovar conta'}</button>
+            <button style={{ ...buttonStyle, color: '#9b2525' }} disabled={busy} onClick={() => handleAccountAction('reject')}>Rejeitar</button>
+          </div>}
+          {selected.account_status === 'suspended' && <p className="muted" style={{ marginTop: 14 }}>Esta conta está suspensa. A reactivação administrativa ainda não está disponível nas funções SQL actuais.</p>}
+          <hr style={{ border: 0, borderTop: '1px solid #e5e7eb', margin: '18px 0' }} /><h3 style={{ fontSize: 15 }}>Associações empresariais</h3>
+          {memberships.filter((m) => m.user_id === selected.id).length === 0 ? <p className="muted">Sem associações registadas.</p> : <div style={{ display: 'grid', gap: 9 }}>
+            {memberships.filter((m) => m.user_id === selected.id).map((membership) => { const company = companies.find((c) => c.id === membership.company_id); return <div key={membership.id} style={{ padding: 10, background: '#f8faf9', borderRadius: 9 }}>
+              <strong>{company?.trade_name || company?.name || 'Empresa não identificada'}</strong><small className="muted" style={{ display: 'block' }}>{membership.is_primary_manager ? 'Gestor principal' : 'Colaborador/membro'} · Associação: {membership.status}</small><small className="muted" style={{ display: 'block' }}>Empresa: {company?.status || 'Estado indisponível'}</small>
+            </div>; })}
+          </div>}
+          <hr style={{ border: 0, borderTop: '1px solid #e5e7eb', margin: '18px 0' }} /><h3 style={{ fontSize: 15 }}>Histórico administrativo</h3>
+          {history.length === 0 ? <p className="muted">Sem registos de auditoria associados ou histórico indisponível.</p> : <div style={{ display: 'grid', gap: 9 }}>{history.map((entry) => <div key={entry.id} style={{ padding: 9, background: '#f8faf9', borderRadius: 8 }}><strong>{String(entry.action || 'Operação').replaceAll('_', ' ')}</strong><small className="muted" style={{ display: 'block' }}>{formatDate(entry.created_at)}</small>{entry.reason && <small className="muted" style={{ display: 'block' }}>Motivo: {entry.reason}</small>}</div>)}</div>}
+          </section>
+        </div>}
       </div>
-      <p className="muted" style={{ fontSize: 12, marginTop: 14 }}>
-        Nota: esta área administra contas da plataforma. A gestão de colaboradores, cargos e permissões internas continua no ambiente de cada empresa. Os emails não são apresentados porque a tabela pública de perfis não os disponibiliza.
-      </p>
+      <p className="muted" style={{ fontSize: 12, marginTop: 14 }}>Esta área administra contas da plataforma e permite consultar associações. A gestão diária de colaboradores, cargos e permissões continua no ambiente de cada empresa. A suspensão e reactivação de contas da plataforma exigem operações administrativas próprias; não são confundidas com a suspensão de membros de uma empresa.</p>
     </section>
   );
+}
+
+/* CENTRO ADMINISTRATIVO DE SISTEMAS */
+function Sistemas() {
+  const card = { background: '#fff', border: '1px solid #e5e7eb', borderRadius: 14, padding: 18, minWidth: 0 };
+  const areas = [
+    ['Catálogo de sistemas', 'Definir os sistemas e produtos disponibilizados às empresas.'],
+    ['Módulos e funcionalidades', 'Organizar as funcionalidades que podem ser disponibilizadas em cada sistema.'],
+    ['Acesso por empresa', 'Consultar quais empresas têm acesso a cada sistema ou módulo.'],
+    ['Versões e actualizações', 'Acompanhar versões, publicações e instalações.'],
+    ['Estado dos serviços', 'Centralizar indicadores de disponibilidade e funcionamento.']
+  ];
+  return <section>
+    <div className="heading"><div><p className="eyebrow">ADMINISTRAÇÃO DA PLATAFORMA</p><h1>Sistemas e funcionalidades</h1><p className="muted">Gestão dos sistemas disponibilizados pelo XAVISSA às empresas. Esta área não é o ambiente operacional dos clientes.</p></div></div>
+    <div style={{ ...card, marginBottom: 16 }}><strong>Âmbito administrativo</strong><p className="muted">O Super Administrador gere o catálogo, os módulos, a disponibilidade e as actualizações da plataforma. Cada empresa utiliza os sistemas autorizados no seu próprio ambiente de trabalho.</p></div>
+    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 12 }}>
+      {areas.map(([title, description]) => <div key={title} style={card}><h3 style={{ marginTop: 0 }}>{title}</h3><p className="muted">{description}</p><small className="muted">Estrutura a implementar após validação das tabelas e permissões correspondentes.</small></div>)}
+    </div>
+  </section>;
 }
 
 /* PAINEL ADMINISTRATIVO */
@@ -2248,7 +2219,8 @@ function Shell({ session, onExit }) {
             <Route path="/" element={<Dashboard />} />
             <Route path="/empresas" element={<Empresas />} />
             <Route path="/utilizadores" element={<Utilizadores />} />
-        {items.slice(1).filter(([t, p]) => p !== '/empresas' && p !== '/utilizadores').map(([t, p]) => (
+            <Route path="/sistemas" element={<Sistemas />} />
+        {items.slice(1).filter(([t, p]) => p !== '/empresas' && p !== '/utilizadores' && p !== '/sistemas').map(([t, p]) => (
               <Route
                 key={p}
                 path={p}
