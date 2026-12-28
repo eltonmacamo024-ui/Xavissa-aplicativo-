@@ -80,147 +80,152 @@ function Login() {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState('');
   const [success, setSuccess] = useState(false);
+async function handleLogin(e) {
+  e.preventDefault();
+  setMsg('');
 
-  async function handleLogin(e) {
-    e.preventDefault();
-    setMsg('');
+  if (!supabase || !isSupabaseConfigured) {
+    setMsg('A ligação ao servidor não está configurada.');
+    return;
+  }
 
-    if (!supabase || !isSupabaseConfigured) {
-      setMsg('A ligação ao servidor não está configurada.');
-      return;
+  if (!email.trim() || !password) {
+    setMsg('Introduza o email e a palavra-passe.');
+    return;
+  }
+
+  setBusy(true);
+
+  try {
+    const { error } = await supabase.auth.signInWithPassword({
+      email: email.trim(),
+      password
+    });
+
+    if (error) {
+      throw error;
     }
 
-    if (!email.trim() || !password) {
-      setMsg('Introduza o email e a palavra-passe.');
-      return;
-    }
-
-    setBusy(true);
-
-    try {
-      const { error } = await supabase.auth.signInWithPassword({
-        email: email.trim(),
-        password
-      });
-
-      if (error) {
-        setMsg('Não foi possível iniciar sessão. Verifique os dados e tente novamente.');
-      }
   } catch (err) {
-  console.error('Erro detalhado no registo:', err);
+    console.error('Erro ao iniciar sessão:', err);
 
-  setMsg(
-    err?.message ||
-    'Erro desconhecido ao criar a conta.'
-  );
+    setMsg(
+      err?.message ||
+      'Não foi possível iniciar sessão. Verifique os seus dados.'
+    );
 
-} finally {
-  setBusy(false);
+  } finally {
+    setBusy(false);
+  }
 }
+
+async function handleRegister(e) {
+  e.preventDefault();
+  setMsg('');
+  setSuccess(false);
+
+  if (!supabase || !isSupabaseConfigured) {
+    setMsg('A ligação ao servidor não está configurada.');
+    return;
   }
 
-  async function handleRegister(e) {
-    e.preventDefault();
-    setMsg('');
-    setSuccess(false);
+  if (!name.trim() || !phone.trim() || !email.trim()) {
+    setMsg('Preencha todos os campos.');
+    return;
+  }
 
-    if (!supabase || !isSupabaseConfigured) {
-      setMsg('A ligação ao servidor não está configurada.');
-      return;
-    }
+  if (password.length < 8) {
+    setMsg('A palavra-passe deve ter pelo menos 8 caracteres.');
+    return;
+  }
 
-    if (!name.trim() || !phone.trim() || !email.trim()) {
-      setMsg('Preencha todos os campos.');
-      return;
-    }
+  if (password !== confirmPassword) {
+    setMsg('As palavras-passe não coincidem.');
+    return;
+  }
 
-    if (password.length < 8) {
-      setMsg('A palavra-passe deve ter pelo menos 8 caracteres.');
-      return;
-    }
+  setBusy(true);
 
-    if (password !== confirmPassword) {
-      setMsg('As palavras-passe não coincidem.');
-      return;
-    }
-
-    setBusy(true);
-
-    try {
-      const { data, error } = await supabase.auth.signUp({
-        email: email.trim(),
-        password,
-        options: {
-          data: {
-            full_name: name.trim(),
-            phone: phone.trim()
-          },
-          emailRedirectTo: window.location.origin
-        }
-      });
-
-      if (error) {
-        throw error;
+  try {
+    const { data, error } = await supabase.auth.signUp({
+      email: email.trim(),
+      password,
+      options: {
+        data: {
+          full_name: name.trim(),
+          phone: phone.trim()
+        },
+        emailRedirectTo: window.location.origin
       }
+    });
 
-      if (data.user) {
-        setSuccess(true);
-        setMsg(
-          'A sua conta foi criada. Consulte o seu email e confirme o endereço para continuar com o registo da empresa.'
-        );
-      }
-
-   } catch (err) {
-  console.error('Erro detalhado no registo:', err);
-
-  setMsg(
-    err?.message ||
-    'Erro desconhecido ao criar a conta.'
-  );
-
-} finally {
-  setBusy(false);
-}
-
-  async function handleRecovery() {
-    setMsg('');
-
-    if (!email.trim()) {
-      setMsg('Introduza primeiro o seu email para recuperar a palavra-passe.');
-      return;
+    if (error) {
+      throw error;
     }
 
-    if (!supabase) {
-      setMsg('A ligação ao servidor não está configurada.');
-      return;
-    }
-
-    setBusy(true);
-
-    try {
-      const { error } = await supabase.auth.resetPasswordForEmail(
-        email.trim(),
-        {
-          redirectTo: `${window.location.origin}/reset-password`
-        }
+    if (data.user) {
+      setSuccess(true);
+      setMsg(
+        'A sua conta foi criada. Consulte o seu email e confirme o endereço para continuar com o registo da empresa.'
       );
-
-      if (error) {
-        setMsg('Não foi possível solicitar a recuperação. Verifique a configuração do serviço.');
-      } else {
-        setMsg('Se o endereço estiver registado, receberá um email com as instruções de recuperação.');
-      }
-    } catch {
-      setMsg('Erro de comunicação. Tente novamente.');
-    } finally {
-      setBusy(false);
     }
 
-  function changeMode(newMode) {
-    setMode(newMode);
-    setMsg('');
-    setSuccess(false);
+  } catch (err) {
+    console.error('Erro detalhado no registo:', err);
+
+    setMsg(
+      err?.message ||
+      'Erro desconhecido ao criar a conta.'
+    );
+
+  } finally {
+    setBusy(false);
   }
+}
+
+async function handleRecovery() {
+  setMsg('');
+
+  if (!email.trim()) {
+    setMsg('Introduza primeiro o seu email para recuperar a palavra-passe.');
+    return;
+  }
+
+  if (!supabase) {
+    setMsg('A ligação ao servidor não está configurada.');
+    return;
+  }
+
+  setBusy(true);
+
+  try {
+    const { error } = await supabase.auth.resetPasswordForEmail(
+      email.trim(),
+      {
+        redirectTo: `${window.location.origin}/reset-password`
+      }
+    );
+
+    if (error) {
+      setMsg('Não foi possível solicitar a recuperação. Verifique a configuração do serviço.');
+    } else {
+      setMsg('Se o endereço estiver registado, receberá um email com as instruções de recuperação.');
+    }
+
+  } catch (err) {
+    console.error('Erro na recuperação:', err);
+    setMsg('Erro de comunicação. Tente novamente.');
+
+  } finally {
+    setBusy(false);
+  }
+}
+
+function changeMode(newMode) {
+  setMode(newMode);
+  setMsg('');
+  setSuccess(false);
+}
 
   return (
     <main className="login">
