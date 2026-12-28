@@ -956,44 +956,34 @@ function Empresas() {
 
   async function handleApprove() {
     if (!selected || selected.status !== 'pending') return;
-
     if (selected.archived_at) {
       setError('Não é possível aprovar uma empresa arquivada.');
       return;
     }
-
     if (!window.confirm(
       `Tem a certeza de que pretende aprovar a empresa ${selected.name}?`
     )) return;
-
     setActionBusy(true);
     setActionMsg('');
     setError('');
-
     try {
       const { error } = await supabase.rpc(
         'approve_company_registration',
         { target_company: selected.id }
       );
-
       if (error) throw error;
-
       await refreshSelected(selected.id);
       await loadHistory(selected.id);
-
       setActionMsg(
-        'Empresa aprovada com sucesso. O fundador e o gestor principal foram activados.'
+        'Empresa aprovada com sucesso. O gestor principal foi activado.'
       );
-
     } catch (err) {
       console.error('Erro ao aprovar empresa:', err);
       setError(err.message || 'Não foi possível aprovar esta empresa.');
-
     } finally {
       setActionBusy(false);
     }
   }
-
   async function handleReject() {
     if (!selected || selected.status !== 'pending') return;
 
