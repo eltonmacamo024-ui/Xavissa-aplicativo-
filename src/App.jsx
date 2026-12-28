@@ -41,6 +41,7 @@ import {
 } from './lib/supabase';
 
 const items = [
+  ['Administração Principal', '/administracao-principal', ShieldCheck],
   ['Visão geral', '/', LayoutDashboard],
   ['Empresas', '/empresas', Building2],
   ['Utilizadores', '/utilizadores', Users],
@@ -2139,7 +2140,405 @@ if (['reject', 'suspend', 'reactivate'].includes(action) && reason.trim().length
     </section>
   );
 }
+/* ADMINISTRAÇÃO PRINCIPAL DA PLATAFORMA */
 
+function AdministracaoPrincipal() {
+  const [admin, setAdmin] = useState(null);
+  const [candidates, setCandidates] = useState([]);
+  const [history, setHistory] = useState([]);
+
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [error, setError] = useState('');
+  const [message, setMessage] = useState('');
+
+  const card = {
+    background: '#fff',
+    border: '1px solid #e5e7eb',
+    borderRadius: 14,
+    padding: 18,
+    minWidth: 0
+  };
+
+  function formatDate(value) {
+    if (!value) return 'Não disponível';
+
+    const date = new Date(value);
+
+    if (Number.isNaN(date.getTime())) {
+      return 'Não disponível';
+    }
+
+    return new Intl.DateTimeFormat('pt-PT', {
+      dateStyle: 'long',
+      timeStyle: 'short'
+    }).format(date);
+  }
+
+  async function loadAdministration(isRefresh = false) {
+    if (!supabase || !isSupabaseConfigured) {
+      setError('Ligação ao Supabase indisponível.');
+      setLoading(false);
+      return;
+    }
+
+    if (isRefresh) {
+      setRefreshing(true);
+    } else {
+      setLoading(true);
+    }
+
+    setError('');
+    setMessage('');
+
+    try {
+      const [
+        adminResult,
+        candidatesResult,
+        historyResult
+      ] = await Promise.all([
+        supabase.rpc('get_primary_admin_details'),
+        supabase.rpc('get_platform_admin_candidates'),
+        supabase.rpc('get_platform_admin_transfer_history')
+      ]);
+
+      if (adminResult.error) throw adminResult.error;
+      if (candidatesResult.error) throw candidatesResult.error;
+      if (historyResult.error) throw historyResult.error;
+
+      const adminData = Array.isArray(adminResult.data)
+        ? adminResult.data[0]
+        : adminResult.data;
+
+      setAdmin(adminData || null);
+      setCandidates(candidatesResult.data || []);
+      setHistory(historyResult.data || []);
+
+      setMessage('Informações administrativas actualizadas.');
+
+    } catch (err) {
+      console.error(
+        'Erro ao carregar Administração Principal:',
+        err
+      );
+
+      setError(
+        err?.message ||
+        'Não foi possível carregar os dados administrativos.'
+      );
+
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
+  }
+
+  useEffect(() => {
+    loadAdministration();
+
+    // Não deixar actualizações de estado após desmontagem.
+    return () => {};
+  }, []);
+
+  return (
+    <section>
+      <div className="heading">
+        <div>
+          <p className="eyebrow">
+            SEGURANÇA E GOVERNAÇÃO
+          </p>
+
+          <h1>Administração Principal</h1>
+
+          <p className="muted">
+            Gestão do titular máximo da administração
+            da plataforma XAVISSA.
+          </p>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => loadAdministration(true)}
+          disabled={loading || refreshing}
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: 8
+          }}
+        >
+          <RefreshCw size={16} />
+          {refreshing ? 'A actualizar...' : 'Actualizar'}
+        </button>
+      </div>
+
+      {error && (
+        <div className="notice" role="alert">
+          {error}
+        </div>
+      )}
+
+      {message && !error && (
+        <div className="secure" role="status">
+          <ShieldCheck size={16} />
+          {message}
+        </div>
+      )}
+
+      {/* ADMINISTRADOR PRINCIPAL ACTUAL */}
+
+      <section style={{ ...card, marginBottom: 18 }}>
+        <div style={{
+          display: 'flex',
+          alignItems: 'center',
+          gap: 10,
+          marginBottom: 15
+        }}>
+          <ShieldCheck size={23} />
+
+          <h2 style={{ margin: 0, fontSize: 18 }}>
+            Administrador Principal actual
+          </h2>
+        </div>
+
+        {loading ? (
+          <p className="muted">
+            A carregar os dados...
+          </p>
+        ) : admin ? (
+          <div style={{
+            display: 'grid',
+            gridTemplateColumns:
+              'repeat(auto-fit, minmax(190px, 1fr))',
+            gap: 16
+          }}>
+            <div>
+              <small className="muted">Nome completo</small>
+              <strong style={{ display: 'block', marginTop: 5 }}>
+                {admin.full_name || 'Nome não disponível'}
+              </strong>
+            </div>
+
+            <div>
+              <small className="muted">Email</small>
+              <strong style={{
+                display: 'block',
+                marginTop: 5,
+                overflowWrap: 'anywhere'
+              }}>
+                {admin.email || 'Não disponível'}
+              </strong>
+            </div>
+
+            <div>
+              <small className="muted">Estado</small>
+              <strong style={{
+                display: 'block',
+                marginTop: 5,
+                color: admin.status === 'active'
+                  ? '#15803d'
+                  : '#b45309'
+              }}>
+                {admin.status === 'active'
+                  ? 'Activo'
+                  : admin.status || 'Indisponível'}
+              </strong>
+            </div>
+
+            <div>
+              <small className="muted">Nomeação</small>
+              <strong style={{ display: 'block', marginTop: 5 }}>
+                {formatDate(admin.appointed_at)}
+              </strong>
+            </div>
+          </div>
+        ) : (
+          <p className="muted">
+            Não foi possível identificar o Administrador Principal.
+          </p>
+        )}
+      </section>
+
+      {/* CANDIDATOS ELEGÍVEIS */}
+
+      <section style={{ ...card, marginBottom: 18 }}>
+        <h2 style={{ fontSize: 18 }}>
+          Candidatos elegíveis
+        </h2>
+
+        <p className="muted">
+          Contas aprovadas, com email confirmado e
+          sem nomeação administrativa anterior.
+        </p>
+
+        {loading ? (
+          <p className="muted">
+            A consultar candidatos...
+          </p>
+        ) : candidates.length === 0 ? (
+          <div className="notice">
+            Não existem candidatos elegíveis neste momento.
+          </div>
+        ) : (
+          <div style={{
+            display: 'grid',
+            gridTemplateColumns:
+              'repeat(auto-fit, minmax(230px, 1fr))',
+            gap: 12
+          }}>
+            {candidates.map(candidate => (
+              <article
+                key={candidate.user_id}
+                style={{
+                  border: '1px solid #e5e7eb',
+                  borderRadius: 12,
+                  padding: 15
+                }}
+              >
+                <strong>
+                  {candidate.full_name || 'Nome não disponível'}
+                </strong>
+
+                <p className="muted" style={{
+                  overflowWrap: 'anywhere'
+                }}>
+                  {candidate.email}
+                </p>
+
+                <small className="muted">
+                  Telefone: {candidate.phone || 'Não disponível'}
+                </small>
+
+                <small className="muted" style={{
+                  display: 'block',
+                  marginTop: 8
+                }}>
+                  Conta criada: {formatDate(candidate.created_at)}
+                </small>
+
+                <div className="secure" style={{ marginTop: 12 }}>
+                  <ShieldCheck size={15} />
+                  Elegível
+                </div>
+              </article>
+            ))}
+          </div>
+        )}
+      </section>
+
+      {/* TRANSFERÊNCIA */}
+
+      <section style={{ ...card, marginBottom: 18 }}>
+        <h2 style={{ fontSize: 18 }}>
+          Transferência da Administração Principal
+        </h2>
+
+        <p className="muted">
+          A plataforma possui uma função protegida para
+          transferir a titularidade para outro administrador.
+        </p>
+
+        <div className="notice">
+          A transferência está preparada na base de dados,
+          mas permanece desactivada nesta fase de desenvolvimento.
+          Nenhuma alteração ao Administrador Principal actual
+          será efectuada através desta interface.
+        </div>
+
+        <button
+          type="button"
+          disabled
+          style={{
+            marginTop: 12,
+            opacity: 0.55,
+            cursor: 'not-allowed'
+          }}
+        >
+          Transferência indisponível nesta fase
+        </button>
+      </section>
+
+      {/* HISTÓRICO */}
+
+      <section style={card}>
+        <h2 style={{ fontSize: 18 }}>
+          Histórico de transferências
+        </h2>
+
+        <p className="muted">
+          Registo histórico das mudanças de titularidade
+          da Administração Principal.
+        </p>
+
+        {loading ? (
+          <p className="muted">
+            A carregar histórico...
+          </p>
+        ) : history.length === 0 ? (
+          <div className="notice">
+            Ainda não existem transferências registadas.
+          </div>
+        ) : (
+          <div style={{ display: 'grid', gap: 12 }}>
+            {history.map(item => (
+              <article
+                key={item.id}
+                style={{
+                  padding: 14,
+                  border: '1px solid #e5e7eb',
+                  borderRadius: 10
+                }}
+              >
+                <div style={{ marginBottom: 10 }}>
+                  <strong>
+                    Transferência de Administração
+                  </strong>
+
+                  <small className="muted" style={{
+                    display: 'block',
+                    marginTop: 5
+                  }}>
+                    {formatDate(item.transferred_at)}
+                  </small>
+                </div>
+
+                <p>
+                  <strong>Administrador anterior:</strong>{' '}
+                  {item.previous_admin_name || 'Não disponível'}
+                </p>
+
+                <p className="muted">
+                  {item.previous_admin_email || ''}
+                </p>
+
+                <p>
+                  <strong>Novo administrador:</strong>{' '}
+                  {item.new_admin_name || 'Não disponível'}
+                </p>
+
+                <p className="muted">
+                  {item.new_admin_email || ''}
+                </p>
+
+                <div className="notice">
+                  <strong>Motivo:</strong> {item.reason}
+                </div>
+              </article>
+            ))}
+          </div>
+        )}
+      </section>
+
+      <p className="muted" style={{
+        fontSize: 12,
+        marginTop: 15
+      }}>
+        A titularidade da Administração Principal é protegida
+        por funções administrativas específicas e registos
+        de auditoria no Supabase.
+      </p>
+    </section>
+  );
+}
 /* CENTRO ADMINISTRATIVO DE SISTEMAS */
 function Sistemas() {
   const card = { background: '#fff', border: '1px solid #e5e7eb', borderRadius: 14, padding: 18, minWidth: 0 };
@@ -2244,37 +2643,47 @@ function Shell({ session, onExit }) {
               Configure as variáveis de ambiente do Supabase.
             </div>
           )}
+<Routes>
+  <Route path="/" element={<Dashboard />} />
+  <Route path="/empresas" element={<Empresas />} />
+  <Route path="/utilizadores" element={<Utilizadores />} />
+  <Route path="/sistemas" element={<Sistemas />} />
 
-          <Routes>
-            <Route path="/" element={<Dashboard />} />
-            <Route path="/empresas" element={<Empresas />} />
-            <Route path="/utilizadores" element={<Utilizadores />} />
-            <Route path="/sistemas" element={<Sistemas />} />
-        {items.slice(1).filter(([t, p]) => p !== '/empresas' && p !== '/utilizadores' && p !== '/sistemas').map(([t, p]) => (
-              <Route
-                key={p}
-                path={p}
-                element={
-                  <div className="heading">
-                    <div>
-                      <p className="eyebrow">MÓDULO XAVISSA</p>
-                      <h1>{t}</h1>
-                      <p className="muted">
-                        Área a implementar após validar o esquema
-                        e as permissões no Supabase.
-                      </p>
-                    </div>
-                  </div>
-                }
-              />
-            ))}
+  <Route
+    path="/administracao-principal"
+    element={<AdministracaoPrincipal />}
+  />
 
-            <Route
-              path="*"
-              element={<Navigate to="/" replace />}
-            />
-          </Routes>
-        </main>
+  {items.slice(1).filter(([t, p]) =>
+    p !== '/empresas' &&
+    p !== '/utilizadores' &&
+    p !== '/sistemas' &&
+    p !== '/administracao-principal'
+  ).map(([t, p]) => (
+    <Route
+      key={p}
+      path={p}
+      element={
+        <div className="heading">
+          <div>
+            <p className="eyebrow">MÓDULO XAVISSA</p>
+            <h1>{t}</h1>
+            <p className="muted">
+              Área a implementar após validar o esquema
+              e as permissões no Supabase.
+            </p>
+          </div>
+        </div>
+      }
+    />
+  ))}
+
+  <Route
+    path="*"
+    element={<Navigate to="/" replace />}
+  />
+</Routes>
+           </main>
       </section>
     </div>
   );
