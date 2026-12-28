@@ -788,7 +788,10 @@ function Empresas() {
   const [loading, setLoading] = useState(true);
   const [detailLoading, setDetailLoading] = useState(false);
   const [error, setError] = useState('');
-
+const [actionBusy, setActionBusy] = useState(false);
+const [actionMsg, setActionMsg] = useState('');
+const [rejectionNote, setRejectionNote] = useState('');
+  
   async function loadCompanies() {
     if (!supabase) {
       setError('Ligação ao Supabase indisponível.');
