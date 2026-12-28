@@ -1240,7 +1240,7 @@ function Empresas() {
   </div>
 )}
 
-{selected.status === ‘pending’ && (
+{selected.status === 'pending' && (
 
   <div style={{ marginTop: '24px', display: 'grid', gap: '14px' }}>
     <h3>Decisão administrativa</h3>
