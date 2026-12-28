@@ -783,15 +783,21 @@ function Empresas() {
   const [selected, setSelected] = useState(null);
   const [branches, setBranches] = useState([]);
   const [members, setMembers] = useState([]);
+  const [history, setHistory] = useState([]);
+
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState('all');
+
   const [loading, setLoading] = useState(true);
   const [detailLoading, setDetailLoading] = useState(false);
+  const [historyLoading, setHistoryLoading] = useState(false);
+
   const [error, setError] = useState('');
-const [actionBusy, setActionBusy] = useState(false);
-const [actionMsg, setActionMsg] = useState('');
-const [rejectionNote, setRejectionNote] = useState('');
-  
+  const [actionBusy, setActionBusy] = useState(false);
+  const [actionMsg, setActionMsg] = useState('');
+
+  const [rejectionNote, setRejectionNote] = useState('');
+
   async function loadCompanies() {
     if (!supabase) {
       setError('Ligação ao Supabase indisponível.');
@@ -814,17 +820,68 @@ const [rejectionNote, setRejectionNote] = useState('');
 
     } catch (err) {
       console.error('Erro ao carregar empresas:', err);
-      setError('Não foi possível carregar as empresas. Verifique as permissões e a ligação ao servidor.');
+
+      setError(
+        'Não foi possível carregar as empresas. Verifique as permissões e a ligação ao servidor.'
+      );
+
     } finally {
       setLoading(false);
     }
   }
 
+  async function refreshSelected(companyId) {
+    const { data, error } = await supabase
+      .from('companies')
+      .select('*')
+      .eq('id', companyId)
+      .single();
+
+    if (error) throw error;
+
+    setSelected(data);
+
+    await loadCompanies();
+
+    return data;
+  }
+
+  async function loadHistory(companyId) {
+    setHistoryLoading(true);
+
+    try {
+      const { data, error } = await supabase
+        .from('audit_logs')
+        .select('*')
+        .eq('company_id', companyId)
+        .order('created_at', { ascending: false });
+
+      if (error) throw error;
+
+      setHistory(data || []);
+
+    } catch (err) {
+      console.error('Erro ao carregar histórico:', err);
+
+      setError(
+        'Não foi possível consultar o histórico administrativo.'
+      );
+
+    } finally {
+      setHistoryLoading(false);
+    }
+  }
+
   async function loadCompanyDetails(company) {
     setSelected(company);
+
     setBranches([]);
     setMembers([]);
+    setHistory([]);
+
     setDetailLoading(true);
+    setError('');
+    setActionMsg('');
 
     try {
       const [branchesResult, membersResult] = await Promise.all([
@@ -846,117 +903,286 @@ const [rejectionNote, setRejectionNote] = useState('');
       setBranches(branchesResult.data || []);
       setMembers(membersResult.data || []);
 
+      await loadHistory(company.id);
+
     } catch (err) {
       console.error('Erro ao carregar detalhes:', err);
-      setError('Não foi possível carregar todos os detalhes desta empresa.');
+
+      setError(
+        'Não foi possível carregar todos os detalhes desta empresa.'
+      );
+
     } finally {
       setDetailLoading(false);
     }
   }
+
   async function handleApprove() {
-  if (!selected || selected.status !== 'pending') return;
+    if (!selected || selected.status !== 'pending') return;
 
-  const confirmed = window.confirm(
-    `Tem a certeza de que pretende aprovar a empresa ${selected.name}?`
-  );
+    if (selected.archived_at) {
+      setError('Não é possível aprovar uma empresa arquivada.');
+      return;
+    }
 
-  if (!confirmed) return;
+    if (!window.confirm(
+      `Tem a certeza de que pretende aprovar a empresa ${selected.name}?`
+    )) return;
 
-  setActionBusy(true);
-  setActionMsg('');
-  setError('');
+    setActionBusy(true);
+    setActionMsg('');
+    setError('');
 
-  try {
-    const { error } = await supabase.rpc(
-      'approve_company_registration',
-      { target_company: selected.id }
-    );
+    try {
+      const { error } = await supabase.rpc(
+        'approve_company_registration',
+        { target_company: selected.id }
+      );
 
-    if (error) throw error;
+      if (error) throw error;
 
-    const { data, error: refreshError } = await supabase
-      .from('companies')
-      .select('*')
-      .eq('id', selected.id)
-      .single();
+      await refreshSelected(selected.id);
+      await loadHistory(selected.id);
 
-    if (refreshError) throw refreshError;
+      setActionMsg(
+        'Empresa aprovada com sucesso. O fundador e o gestor principal foram activados.'
+      );
 
-    setSelected(data);
+    } catch (err) {
+      console.error('Erro ao aprovar empresa:', err);
+      setError(err.message || 'Não foi possível aprovar esta empresa.');
 
-    await loadCompanyDetails(data);
-    await loadCompanies();
-
-    setActionMsg(
-      'Empresa aprovada com sucesso. O fundador e o gestor principal foram activados.'
-    );
-
-  } catch (err) {
-    console.error('Erro ao aprovar empresa:', err);
-    setError(err.message || 'Não foi possível aprovar esta empresa.');
-  } finally {
-    setActionBusy(false);
+    } finally {
+      setActionBusy(false);
+    }
   }
-}
+
   async function handleReject() {
-  if (!selected || selected.status !== 'pending') return;
+    if (!selected || selected.status !== 'pending') return;
 
-  if (rejectionNote.trim().length < 5) {
-    setError('O motivo da rejeição deve ter pelo menos 5 caracteres.');
-    return;
+    if (selected.archived_at) {
+      setError('Não é possível rejeitar uma empresa arquivada.');
+      return;
+    }
+
+    if (rejectionNote.trim().length < 5) {
+      setError('O motivo da rejeição deve ter pelo menos 5 caracteres.');
+      return;
+    }
+
+    if (!window.confirm(
+      `Tem a certeza de que pretende rejeitar a candidatura de ${selected.name}?`
+    )) return;
+
+    setActionBusy(true);
+    setActionMsg('');
+    setError('');
+
+    try {
+      const { error } = await supabase.rpc(
+        'reject_company',
+        {
+          target_company: selected.id,
+          rejection_note: rejectionNote.trim()
+        }
+      );
+
+      if (error) throw error;
+
+      await refreshSelected(selected.id);
+      await loadHistory(selected.id);
+
+      setRejectionNote('');
+
+      setActionMsg(
+        'Candidatura rejeitada. O motivo foi guardado.'
+      );
+
+    } catch (err) {
+      console.error('Erro ao rejeitar empresa:', err);
+      setError(err.message || 'Não foi possível rejeitar esta empresa.');
+
+    } finally {
+      setActionBusy(false);
+    }
   }
 
-  const confirmed = window.confirm(
-    `Tem a certeza de que pretende rejeitar a candidatura de ${selected.name}?`
-  );
+  async function handleStatusChange(newStatus) {
+    if (!selected) return;
 
-  if (!confirmed) return;
-
-  setActionBusy(true);
-  setActionMsg('');
-  setError('');
-
-  try {
-    const { error } = await supabase.rpc(
-      'reject_company',
-      {
-        target_company: selected.id,
-        rejection_note: rejectionNote.trim()
-      }
+    const reason = window.prompt(
+      newStatus === 'suspended'
+        ? 'Indique o motivo da suspensão:'
+        : 'Indique o motivo da reactivação:'
     );
 
-    if (error) throw error;
+    if (reason === null) return;
 
-    const { data, error: refreshError } = await supabase
-      .from('companies')
-      .select('*')
-      .eq('id', selected.id)
-      .single();
+    if (reason.trim().length < 5) {
+      setError('O motivo deve ter pelo menos 5 caracteres.');
+      return;
+    }
 
-    if (refreshError) throw refreshError;
+    const actionName = newStatus === 'suspended'
+      ? 'suspender'
+      : 'reactivar';
 
-    setSelected(data);
-    setRejectionNote('');
+    if (!window.confirm(
+      `Confirma que pretende ${actionName} a empresa ${selected.name}?`
+    )) return;
 
-    await loadCompanyDetails(data);
-    await loadCompanies();
+    setActionBusy(true);
+    setError('');
+    setActionMsg('');
 
-    setActionMsg(
-      'Candidatura rejeitada. O motivo foi guardado e o fundador poderá corrigir os dados e reenviar.'
-    );
+    try {
+      const { error } = await supabase.rpc(
+        'set_company_status',
+        {
+          target_company: selected.id,
+          new_status: newStatus,
+          status_reason: reason.trim()
+        }
+      );
 
-  } catch (err) {
-    console.error('Erro ao rejeitar empresa:', err);
-    setError(err.message || 'Não foi possível rejeitar esta empresa.');
-  } finally {
-    setActionBusy(false);
+      if (error) throw error;
+
+      await refreshSelected(selected.id);
+      await loadHistory(selected.id);
+
+      setActionMsg(
+        newStatus === 'suspended'
+          ? 'Empresa suspensa com sucesso.'
+          : 'Empresa reactivada com sucesso.'
+      );
+
+    } catch (err) {
+      console.error('Erro ao alterar estado:', err);
+
+      setError(
+        err.message || 'Não foi possível alterar o estado da empresa.'
+      );
+
+    } finally {
+      setActionBusy(false);
+    }
   }
-}
-  
+
+  async function handleArchive() {
+    if (!selected || selected.archived_at) return;
+
+    const reason = window.prompt(
+      'Indique o motivo do arquivo da empresa:'
+    );
+
+    if (reason === null) return;
+
+    if (reason.trim().length < 5) {
+      setError('O motivo do arquivo deve ter pelo menos 5 caracteres.');
+      return;
+    }
+
+    if (!window.confirm(
+      `Tem a certeza de que pretende arquivar ${selected.name}?`
+    )) return;
+
+    setActionBusy(true);
+    setError('');
+    setActionMsg('');
+
+    try {
+      const { error } = await supabase.rpc(
+        'archive_company',
+        {
+          target_company: selected.id,
+          archive_note: reason.trim()
+        }
+      );
+
+      if (error) throw error;
+
+      await refreshSelected(selected.id);
+      await loadHistory(selected.id);
+
+      setActionMsg(
+        'Empresa arquivada com sucesso. Os dados foram preservados.'
+      );
+
+    } catch (err) {
+      console.error('Erro ao arquivar empresa:', err);
+
+      setError(
+        err.message || 'Não foi possível arquivar esta empresa.'
+      );
+
+    } finally {
+      setActionBusy(false);
+    }
+  }
+
+  async function handleRestore() {
+    if (!selected || !selected.archived_at) return;
+
+    const reason = window.prompt(
+      'Indique o motivo da restauração da empresa:'
+    );
+
+    if (reason === null) return;
+
+    if (reason.trim().length < 5) {
+      setError('O motivo da restauração deve ter pelo menos 5 caracteres.');
+      return;
+    }
+
+    if (!window.confirm(
+      `Confirma a restauração da empresa ${selected.name}?`
+    )) return;
+
+    setActionBusy(true);
+    setError('');
+    setActionMsg('');
+
+    try {
+      const { error } = await supabase.rpc(
+        'restore_archived_company',
+        {
+          target_company: selected.id,
+          restore_note: reason.trim()
+        }
+      );
+
+      if (error) throw error;
+
+      await refreshSelected(selected.id);
+      await loadHistory(selected.id);
+
+      setActionMsg(
+        'Empresa restaurada com sucesso.'
+      );
+
+    } catch (err) {
+      console.error('Erro ao restaurar empresa:', err);
+
+      setError(
+        err.message || 'Não foi possível restaurar esta empresa.'
+      );
+
+    } finally {
+      setActionBusy(false);
+    }
+  }
 
   useEffect(() => {
     loadCompanies();
   }, []);
+
+  const activeCompanies = companies.filter(
+    company => !company.archived_at
+  );
+
+  const archivedCompanies = companies.filter(
+    company => Boolean(company.archived_at)
+  );
 
   const filteredCompanies = companies.filter(company => {
     const term = search.toLowerCase();
@@ -967,14 +1193,25 @@ const [rejectionNote, setRejectionNote] = useState('');
       (company.nuit || '').toLowerCase().includes(term) ||
       (company.email || '').toLowerCase().includes(term);
 
-    const matchesFilter =
-      filter === 'all' || company.status === filter;
+    let matchesFilter = true;
+
+    if (filter === 'archived') {
+      matchesFilter = Boolean(company.archived_at);
+    } else if (filter !== 'all') {
+      matchesFilter =
+        !company.archived_at &&
+        company.status === filter;
+    } else {
+      matchesFilter = !company.archived_at;
+    }
 
     return matchesSearch && matchesFilter;
   });
 
   const count = status =>
-    companies.filter(company => company.status === status).length;
+    activeCompanies.filter(
+      company => company.status === status
+    ).length;
 
   function statusLabel(status) {
     const labels = {
@@ -1009,7 +1246,9 @@ const [rejectionNote, setRejectionNote] = useState('');
           <div className="heading">
             <div>
               <p className="eyebrow">GESTÃO DA PLATAFORMA</p>
+
               <h1>Empresas</h1>
+
               <p className="muted">
                 Consulte e acompanhe as empresas registadas na XAVISSA.
               </p>
@@ -1029,7 +1268,7 @@ const [rejectionNote, setRejectionNote] = useState('');
             <article>
               <Building2 size={20} />
               <small>Total de empresas</small>
-              <strong>{loading ? '...' : companies.length}</strong>
+              <strong>{loading ? '...' : activeCompanies.length}</strong>
             </article>
 
             <article>
@@ -1049,6 +1288,12 @@ const [rejectionNote, setRejectionNote] = useState('');
               <small>Suspensas</small>
               <strong>{loading ? '...' : count('suspended')}</strong>
             </article>
+
+            <article>
+              <Package size={20} />
+              <small>Arquivadas</small>
+              <strong>{loading ? '...' : archivedCompanies.length}</strong>
+            </article>
           </div>
 
           <div className="company-toolbar">
@@ -1067,11 +1312,12 @@ const [rejectionNote, setRejectionNote] = useState('');
               value={filter}
               onChange={e => setFilter(e.target.value)}
             >
-              <option value="all">Todos os estados</option>
+              <option value="all">Empresas em operação</option>
               <option value="active">Activas</option>
               <option value="pending">Pendentes</option>
               <option value="suspended">Suspensas</option>
               <option value="rejected">Rejeitadas</option>
+              <option value="archived">Arquivo de empresas</option>
             </select>
           </div>
 
@@ -1082,7 +1328,6 @@ const [rejectionNote, setRejectionNote] = useState('');
           )}
 
           <div className="company-list">
-
             {loading ? (
               <div className="empty-state">
                 A carregar empresas...
@@ -1090,19 +1335,19 @@ const [rejectionNote, setRejectionNote] = useState('');
             ) : filteredCompanies.length === 0 ? (
               <div className="empty-state">
                 <Building2 size={32} />
+
                 <strong>Nenhuma empresa encontrada</strong>
-                <p>Não existem resultados para os critérios seleccionados.</p>
+
+                <p>
+                  Não existem resultados para os critérios seleccionados.
+                </p>
               </div>
             ) : (
               filteredCompanies.map(company => (
                 <article className="company-card" key={company.id}>
-
                   <div className="company-avatar">
                     {company.logo_url ? (
-                      <img
-                        src={company.logo_url}
-                        alt=""
-                      />
+                      <img src={company.logo_url} alt="" />
                     ) : (
                       <Building2 size={24} />
                     )}
@@ -1116,11 +1361,22 @@ const [rejectionNote, setRejectionNote] = useState('');
                     <small>{company.name}</small>
 
                     <div className="company-meta">
-                      <span>NUIT: {company.nuit || 'Não indicado'}</span>
-                      <span>{company.province || 'Província não indicada'}</span>
+                      <span>
+                        NUIT: {company.nuit || 'Não indicado'}
+                      </span>
+
+                      <span>
+                        {company.province || 'Província não indicada'}
+                      </span>
                     </div>
 
-                    <Status value={company.status} />
+                    {company.archived_at ? (
+                      <span className="company-status suspended">
+                        Arquivada
+                      </span>
+                    ) : (
+                      <Status value={company.status} />
+                    )}
                   </div>
 
                   <button
@@ -1130,11 +1386,9 @@ const [rejectionNote, setRejectionNote] = useState('');
                   >
                     <ChevronRight size={21} />
                   </button>
-
                 </article>
               ))
             )}
-
           </div>
 
           <p className="company-count">
@@ -1150,6 +1404,7 @@ const [rejectionNote, setRejectionNote] = useState('');
             onClick={() => {
               setSelected(null);
               setError('');
+              setActionMsg('');
             }}
           >
             <ArrowLeft size={17} />
@@ -1167,8 +1422,16 @@ const [rejectionNote, setRejectionNote] = useState('');
 
             <div>
               <p className="eyebrow">FICHA DA EMPRESA</p>
+
               <h1>{selected.trade_name || selected.name}</h1>
-              <Status value={selected.status} />
+
+              {selected.archived_at ? (
+                <span className="company-status suspended">
+                  Arquivada
+                </span>
+              ) : (
+                <Status value={selected.status} />
+              )}
             </div>
           </div>
 
@@ -1214,7 +1477,7 @@ const [rejectionNote, setRejectionNote] = useState('');
 
               <div>
                 <small>País</small>
-                <strong>{selected.country}</strong>
+                <strong>{selected.country || 'Não indicado'}</strong>
               </div>
 
               <div>
@@ -1234,7 +1497,11 @@ const [rejectionNote, setRejectionNote] = useState('');
 
               <div>
                 <small>Taxa de IVA</small>
-                <strong>{selected.vat_rate}%</strong>
+                <strong>
+                  {selected.vat_rate == null
+                    ? 'Não indicado'
+                    : `${selected.vat_rate}%`}
+                </strong>
               </div>
 
               <div>
@@ -1253,13 +1520,16 @@ const [rejectionNote, setRejectionNote] = useState('');
             {detailLoading ? (
               <p className="muted">A carregar filiais...</p>
             ) : branches.length === 0 ? (
-              <p className="muted">Não existem filiais disponíveis.</p>
+              <p className="muted">
+                Não existem filiais disponíveis.
+              </p>
             ) : (
               <div className="related-list">
                 {branches.map(branch => (
                   <div key={branch.id} className="related-item">
                     <div>
                       <strong>{branch.name}</strong>
+
                       <small>
                         {branch.code || 'Sem código'} · {branch.address || 'Sem endereço'}
                       </small>
@@ -1284,7 +1554,9 @@ const [rejectionNote, setRejectionNote] = useState('');
             {detailLoading ? (
               <p className="muted">A carregar membros...</p>
             ) : members.length === 0 ? (
-              <p className="muted">Não existem membros disponíveis.</p>
+              <p className="muted">
+                Não existem membros disponíveis.
+              </p>
             ) : (
               <div className="related-list">
                 {members.map(member => (
@@ -1317,80 +1589,227 @@ const [rejectionNote, setRejectionNote] = useState('');
           <section className="panel company-detail-panel">
             <h2>Situação administrativa</h2>
 
-       <div className="company-fields">
-  <div>
-    <small>Estado</small>
-    <strong>{statusLabel(selected.status)}</strong>
-  </div>
-  <div>
-    <small>Data de aprovação</small>
-    <strong>{formatDate(selected.approved_at)}</strong>
-  </div>
-  <div>
-    <small>Motivo de rejeição</small>
-    <strong>{selected.rejection_reason || 'Não aplicável'}</strong>
-  </div>
-  <div>
-    <small>Motivo de suspensão</small>
-    <strong>{selected.suspension_reason || 'Não aplicável'}</strong>
-  </div>
-</div>
+            <div className="company-fields">
+              <div>
+                <small>Estado</small>
+                <strong>{statusLabel(selected.status)}</strong>
+              </div>
 
-{actionMsg && (
+              <div>
+                <small>Data de aprovação</small>
+                <strong>{formatDate(selected.approved_at)}</strong>
+              </div>
 
-  <div className="notice" role="status">
-    {actionMsg}
-  </div>
-)}
+              <div>
+                <small>Motivo de rejeição</small>
+                <strong>
+                  {selected.rejection_reason || 'Não aplicável'}
+                </strong>
+              </div>
 
-{selected.status === 'pending' && (
+              <div>
+                <small>Motivo de suspensão</small>
+                <strong>
+                  {selected.suspension_reason || 'Não aplicável'}
+                </strong>
+              </div>
 
-  <div style={{ marginTop: '24px', display: 'grid', gap: '14px' }}>
-    <h3>Decisão administrativa</h3>
-<button
-  className="primary"
-  onClick={handleApprove}
-  disabled={actionBusy}
->
-  {actionBusy ? 'A processar...' : 'Aprovar candidatura'}
-</button>
-<label htmlFor="rejectionNote">Motivo da rejeição</label>
-<textarea
-  id="rejectionNote"
-  value={rejectionNote}
-  onChange={e => setRejectionNote(e.target.value)}
-  placeholder="Explique claramente o motivo da rejeição..."
-  rows={4}
-  disabled={actionBusy}
-  style={{
-    width: '100%',
-    padding: '14px',
-    borderRadius: '12px',
-    border: '1px solid #dce3dc',
-    resize: 'vertical',
-    font: 'inherit'
-  }}
-/>
-<button
-  type="button"
-  onClick={handleReject}
-  disabled={actionBusy || rejectionNote.trim().length < 5}
-  style={{
-    padding: '14px',
-    borderRadius: '12px',
-    border: '1px solid #b42318',
-    color: '#b42318',
-    background: '#fff',
-    fontWeight: 'bold',
-    cursor: 'pointer',
-    opacity: actionBusy || rejectionNote.trim().length < 5 ? 0.5 : 1
-  }}
->
-  {actionBusy ? 'A processar...' : 'Rejeitar candidatura'}
-</button>
-  </div>
-)}
-</section>
+              <div>
+                <small>Data de arquivo</small>
+                <strong>
+                  {formatDate(selected.archived_at)}
+                </strong>
+              </div>
+
+              <div>
+                <small>Motivo de arquivo</small>
+                <strong>
+                  {selected.archive_reason || 'Não aplicável'}
+                </strong>
+              </div>
+            </div>
+
+            {actionMsg && (
+              <div className="notice" role="status">
+                {actionMsg}
+              </div>
+            )}
+
+            {selected.archived_at ? (
+              <div style={{ marginTop: '24px', display: 'grid', gap: '12px' }}>
+                <h3>Empresa arquivada</h3>
+
+                <p className="muted">
+                  Esta empresa encontra-se no arquivo administrativo.
+                  Os seus dados continuam preservados.
+                </p>
+
+                <button
+                  className="primary"
+                  onClick={handleRestore}
+                  disabled={actionBusy}
+                >
+                  {actionBusy ? 'A processar...' : 'Restaurar empresa'}
+                </button>
+              </div>
+            ) : (
+              <div style={{ marginTop: '24px', display: 'grid', gap: '12px' }}>
+                <h3>Acções administrativas</h3>
+
+                {selected.status === 'pending' && (
+                  <>
+                    <button
+                      className="primary"
+                      onClick={handleApprove}
+                      disabled={actionBusy}
+                    >
+                      {actionBusy
+                        ? 'A processar...'
+                        : 'Aprovar candidatura'}
+                    </button>
+
+                    <label htmlFor="rejectionNote">
+                      Motivo da rejeição
+                    </label>
+
+                    <textarea
+                      id="rejectionNote"
+                      value={rejectionNote}
+                      onChange={e => setRejectionNote(e.target.value)}
+                      placeholder="Explique claramente o motivo da rejeição..."
+                      rows={4}
+                      disabled={actionBusy}
+                      style={{
+                        width: '100%',
+                        padding: '14px',
+                        borderRadius: '12px',
+                        border: '1px solid #dce3dc',
+                        resize: 'vertical',
+                        font: 'inherit'
+                      }}
+                    />
+
+                    <button
+                      type="button"
+                      onClick={handleReject}
+                      disabled={
+                        actionBusy ||
+                        rejectionNote.trim().length < 5
+                      }
+                      style={{
+                        padding: '14px',
+                        borderRadius: '12px',
+                        border: '1px solid #b42318',
+                        color: '#b42318',
+                        background: '#fff',
+                        fontWeight: 'bold',
+                        cursor: 'pointer',
+                        opacity: actionBusy ||
+                          rejectionNote.trim().length < 5
+                          ? 0.5
+                          : 1
+                      }}
+                    >
+                      Rejeitar candidatura
+                    </button>
+                  </>
+                )}
+
+                {selected.status === 'active' && (
+                  <button
+                    type="button"
+                    onClick={() => handleStatusChange('suspended')}
+                    disabled={actionBusy}
+                    style={{
+                      padding: '14px',
+                      borderRadius: '12px',
+                      border: '1px solid #b42318',
+                      color: '#b42318',
+                      background: '#fff',
+                      fontWeight: 'bold'
+                    }}
+                  >
+                    {actionBusy ? 'A processar...' : 'Suspender empresa'}
+                  </button>
+                )}
+
+                {selected.status === 'suspended' && (
+                  <button
+                    className="primary"
+                    onClick={() => handleStatusChange('active')}
+                    disabled={actionBusy}
+                  >
+                    {actionBusy ? 'A processar...' : 'Reactivar empresa'}
+                  </button>
+                )}
+
+                {selected.status !== 'pending' && (
+                  <button
+                    type="button"
+                    onClick={handleArchive}
+                    disabled={actionBusy}
+                    style={{
+                      padding: '14px',
+                      borderRadius: '12px',
+                      border: '1px solid #b7791f',
+                      color: '#8a5a12',
+                      background: '#fff',
+                      fontWeight: 'bold'
+                    }}
+                  >
+                    {actionBusy ? 'A processar...' : 'Arquivar empresa'}
+                  </button>
+                )}
+              </div>
+            )}
+          </section>
+
+          <section className="panel company-detail-panel">
+            <h2>
+              <Activity size={19} />
+              Histórico administrativo
+            </h2>
+
+            {historyLoading ? (
+              <p className="muted">
+                A carregar histórico...
+              </p>
+            ) : history.length === 0 ? (
+              <p className="muted">
+                Não existem registos de auditoria disponíveis.
+              </p>
+            ) : (
+              <div className="related-list">
+                {history.map((item, index) => (
+                  <div
+                    key={item.id || index}
+                    className="related-item"
+                  >
+                    <div>
+                      <strong>
+                        {(item.action || 'Acção administrativa')
+                          .replaceAll('_', ' ')}
+                      </strong>
+
+                      <small>
+                        Administrador: {item.user_id || 'Não identificado'}
+                      </small>
+
+                      <small>
+                        Data: {formatDate(item.created_at)}
+                      </small>
+
+                      {item.reason && (
+                        <small>
+                          Motivo: {item.reason}
+                        </small>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
         </>
       )}
     </section>
