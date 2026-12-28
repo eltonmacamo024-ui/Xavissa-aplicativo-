@@ -28,9 +28,11 @@ import {
   Search,
   RefreshCw,
   ChevronRight,
-  Building,
+    Building,
   UsersRound,
-  ArrowLeft
+  ArrowLeft,
+  Clock,
+  Archive
 } from 'lucide-react';
 
 import {
@@ -640,24 +642,27 @@ function Dashboard() {
     minimumFractionDigits: 2
   });
 
+  const formatNumber = (value) =>
+    numberFormat.format(Number(value ?? 0));
+
   const stats = [
     {
       title: 'Empresas registadas',
       value: metrics?.total_empresas,
       icon: Building2,
-      detail: `${metrics?.empresas_activas ?? 0} empresas activas`
+      detail: `${formatNumber(metrics?.empresas_activas)} empresas activas`
     },
     {
       title: 'Utilizadores',
       value: metrics?.total_utilizadores,
       icon: Users,
-      detail: `${metrics?.utilizadores_aprovados ?? 0} aprovados`
+      detail: `${formatNumber(metrics?.utilizadores_aprovados)} aprovados`
     },
     {
       title: 'Vendas concluídas',
       value: metrics?.vendas_concluidas,
       icon: ShoppingCart,
-      detail: `${metrics?.vendas_canceladas ?? 0} canceladas`
+      detail: `${formatNumber(metrics?.vendas_canceladas)} canceladas`
     },
     {
       title: 'Volume de vendas',
@@ -665,6 +670,33 @@ function Dashboard() {
       icon: ChartNoAxesCombined,
       currency: true,
       detail: 'Vendas concluídas'
+    }
+  ];
+
+  const companyStates = [
+    {
+      title: 'Empresas activas',
+      value: metrics?.empresas_activas,
+      icon: Building2,
+      detail: 'Empresas em funcionamento'
+    },
+    {
+      title: 'Empresas pendentes',
+      value: metrics?.empresas_pendentes,
+      icon: Clock,
+      detail: 'Aguardam aprovação'
+    },
+    {
+      title: 'Empresas suspensas',
+      value: metrics?.empresas_suspensas,
+      icon: ShieldCheck,
+      detail: 'Suspensas administrativamente'
+    },
+    {
+      title: 'Empresas arquivadas',
+      value: metrics?.empresas_arquivadas,
+      icon: Archive,
+      detail: 'Fora da operação'
     }
   ];
 
@@ -701,7 +733,7 @@ function Dashboard() {
           if (!loading && metrics) {
             value = item.currency
               ? currencyFormat.format(Number(item.value ?? 0))
-              : numberFormat.format(Number(item.value ?? 0));
+              : formatNumber(item.value);
           }
 
           return (
@@ -726,50 +758,43 @@ function Dashboard() {
       </div>
 
       <section className="panel">
-        <h2>Estado da plataforma</h2>
+        <h2>Estado das empresas</h2>
 
         <p className="muted">
-          Indicadores gerais da actividade da XAVISSA.
+          Distribuição das empresas por situação administrativa.
         </p>
 
         <div className="stats">
-          <article className="stat">
-            <div>
-              Empresas pendentes
-              <Building2 size={18} />
-            </div>
+          {companyStates.map((item) => {
+            const Icon = item.icon;
 
-            <strong>
-              {loading
-                ? '...'
-                : numberFormat.format(
-                    Number(metrics?.empresas_pendentes ?? 0)
-                  )}
-            </strong>
+            return (
+              <article className="stat" key={item.title}>
+                <div>
+                  {item.title}
+                  <Icon size={18} />
+                </div>
 
-            <small>Aguardam aprovação</small>
-          </article>
+                <strong>
+                  {loading
+                    ? '...'
+                    : formatNumber(item.value)}
+                </strong>
 
-          <article className="stat">
-            <div>
-              Empresas suspensas
-              <ShieldCheck size={18} />
-            </div>
-
-            <strong>
-              {loading
-                ? '...'
-                : numberFormat.format(
-                    Number(metrics?.empresas_suspensas ?? 0)
-                  )}
-            </strong>
-
-            <small>Estado administrativo</small>
-          </article>
+                <small>
+                  {loading
+                    ? 'A carregar dados...'
+                    : item.detail}
+                </small>
+              </article>
+            );
+          })}
         </div>
 
         <div className="notice">
           As métricas são consultadas directamente no Supabase.
+          O total de empresas inclui as arquivadas.
+          As categorias operacionais excluem empresas arquivadas.
           O volume financeiro considera exclusivamente vendas concluídas.
         </div>
       </section>
