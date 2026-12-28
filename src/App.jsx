@@ -106,11 +106,17 @@ function Login() {
       if (error) {
         setMsg('Não foi possível iniciar sessão. Verifique os dados e tente novamente.');
       }
-    } catch {
-      setMsg('Ocorreu um erro de comunicação. Tente novamente.');
-    } finally {
-      setBusy(false);
-    }
+  } catch (err) {
+  console.error('Erro detalhado no registo:', err);
+
+  setMsg(
+    err?.message ||
+    'Erro desconhecido ao criar a conta.'
+  );
+
+} finally {
+  setBusy(false);
+}
   }
 
   async function handleRegister(e) {
@@ -164,16 +170,17 @@ function Login() {
         );
       }
 
-    } catch (err) {
-      console.error('Erro no registo:', err);
+   } catch (err) {
+  console.error('Erro detalhado no registo:', err);
 
-      setMsg(
-        'Não foi possível criar a conta. Verifique os dados e tente novamente.'
-      );
-    } finally {
-      setBusy(false);
-    }
-  }
+  setMsg(
+    err?.message ||
+    'Erro desconhecido ao criar a conta.'
+  );
+
+} finally {
+  setBusy(false);
+}
 
   async function handleRecovery() {
     setMsg('');
@@ -208,7 +215,6 @@ function Login() {
     } finally {
       setBusy(false);
     }
-  }
 
   function changeMode(newMode) {
     setMode(newMode);
