@@ -1937,31 +1937,60 @@ function Utilizadores() {
   });
 
   async function handleAccountAction(action) {
-    if (!selected || selected.account_status !== 'pending') return;
-    let rejectionNote = null;
-    if (action === 'reject') {
-      rejectionNote = window.prompt('Indique o motivo da rejeição (mínimo 5 caracteres):');
-      if (rejectionNote === null) return;
-      if (rejectionNote.trim().length < 5) {
-        setError('O motivo da rejeição deve ter pelo menos 5 caracteres.');
+    if (!selected || busy) return;
+
+    const allowed = {
+      approve: selected.account_status === 'pending',
+      reject: selected.account_status === 'pending',
+      suspend: selected.account_status === 'approved' && selected.platform_role !== 'platform_admin',
+      reactivate: selected.account_status === 'suspended' && selected.platform_role !== 'platform_admin'
+    };
+    if (!allowed[action]) return;
+
+    const prompts = {
+      reject: 'Indique o motivo da rejeição (mínimo 5 caracteres):',
+      suspend: 'Indique o motivo da suspensão (mínimo 5 caracteres):',
+      reactivate: 'Indique o motivo da reactivação (mínimo 5 caracteres):'
+    };
+    let reason = null;
+    if (prompts[action]) {
+      reason = window.prompt(prompts[action]);
+      if (reason === null) return;
+      if (reason.trim().length < 5) {
+        setError('O motivo deve ter pelo menos 5 caracteres.');
         return;
       }
     }
-    const verb = action === 'approve' ? 'aprovar' : 'rejeitar';
+
+    const labels = { approve: 'aprovar', reject: 'rejeitar', suspend: 'suspender', reactivate: 'reactivar' };
+    const verb = labels[action];
     if (!window.confirm(`Confirma que pretende ${verb} a conta de ${selected.full_name}?`)) return;
+
     setBusy(true); setError(''); setMessage('');
     try {
-      const result = action === 'approve'
-        ? await supabase.rpc('approve_user_account', { target_user: selected.id })
-        : await supabase.rpc('reject_user_account', { target_user: selected.id, rejection_note: rejectionNote.trim() });
+      const rpcCalls = {
+        approve: () => supabase.rpc('approve_user_account', { target_user: selected.id }),
+        reject: () => supabase.rpc('reject_user_account', { target_user: selected.id, rejection_note: reason.trim() }),
+        suspend: () => supabase.rpc('suspend_platform_user', { target_user: selected.id, suspension_reason: reason.trim() }),
+        reactivate: () => supabase.rpc('reactivate_platform_user', { target_user: selected.id, reactivation_reason: reason.trim() })
+      };
+      const result = await rpcCalls[action]();
       if (result.error) throw result.error;
-      setMessage(action === 'approve' ? 'Conta aprovada com sucesso.' : 'Conta rejeitada e colocada no estado suspenso.');
+      const successMessages = {
+        approve: 'Conta aprovada com sucesso.',
+        reject: 'Conta rejeitada e colocada no estado suspenso.',
+        suspend: 'Conta suspensa com sucesso.',
+        reactivate: 'Conta reactivada com sucesso.'
+      };
+      setMessage(successMessages[action]);
       await loadUsers();
       await loadUserHistory(selected.id);
     } catch (err) {
       console.error(`Erro ao ${verb} conta:`, err);
       setError(err?.message || `Não foi possível ${verb} esta conta.`);
-    } finally { setBusy(false); }
+    } finally {
+      setBusy(false);
+    }
   }
 
   const formatDate = (value) => !value ? 'Não disponível' : new Intl.DateTimeFormat('pt-PT', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value));
@@ -2093,7 +2122,14 @@ function Utilizadores() {
             <button className="primary" disabled={busy} onClick={() => handleAccountAction('approve')}>{busy ? 'A processar…' : 'Aprovar conta'}</button>
             <button style={{ ...buttonStyle, color: '#9b2525' }} disabled={busy} onClick={() => handleAccountAction('reject')}>Rejeitar</button>
           </div>}
-          {selected.account_status === 'suspended' && <p className="muted" style={{ marginTop: 14 }}>Esta conta está suspensa. A reactivação administrativa ainda não está disponível nas funções SQL actuais.</p>}
+          {selected.account_status === 'approved' && selected.platform_role !== 'platform_admin' && <div style={{ marginTop: 16 }}>
+            <button style={{ ...buttonStyle, color: '#9b2525', borderColor: '#e5b8b8' }} disabled={busy} onClick={() => handleAccountAction('suspend')}>{busy ? 'A processar…' : 'Suspender conta'}</button>
+          </div>}
+          {selected.account_status === 'suspended' && selected.platform_role !== 'platform_admin' && <div style={{ marginTop: 16 }}>
+            <button className="primary" disabled={busy} onClick={() => handleAccountAction('reactivate')}>{busy ? 'A processar…' : 'Reactivar conta'}</button>
+            <p className="muted" style={{ marginTop: 8, fontSize: 12 }}>A reactivação só será aceite se o histórico confirmar uma suspensão administrativa, e não uma rejeição do registo inicial.</p>
+          </div>}
+          {selected.platform_role === 'platform_admin' && <p className="muted" style={{ marginTop: 14 }}>Conta administrativa protegida. As operações de suspensão e reactivação não estão disponíveis nesta ficha.</p>}
           <hr style={{ border: 0, borderTop: '1px solid #e5e7eb', margin: '18px 0' }} /><h3 style={{ fontSize: 15 }}>Associações empresariais</h3>
           {memberships.filter((m) => m.user_id === selected.id).length === 0 ? <p className="muted">Sem associações registadas.</p> : <div style={{ display: 'grid', gap: 9 }}>
             {memberships.filter((m) => m.user_id === selected.id).map((membership) => { const company = companies.find((c) => c.id === membership.company_id); return <div key={membership.id} style={{ padding: 10, background: '#f8faf9', borderRadius: 9 }}>
@@ -2105,7 +2141,7 @@ function Utilizadores() {
           </section>
         </div>}
       </div>
-      <p className="muted" style={{ fontSize: 12, marginTop: 14 }}>Esta área administra contas da plataforma e permite consultar associações. A gestão diária de colaboradores, cargos e permissões continua no ambiente de cada empresa. A suspensão e reactivação de contas da plataforma exigem operações administrativas próprias; não são confundidas com a suspensão de membros de uma empresa.</p>
+      <p className="muted" style={{ fontSize: 12, marginTop: 14 }}>Esta área administra contas da plataforma e permite consultar associações. A gestão diária de colaboradores, cargos e permissões continua no ambiente de cada empresa. A suspensão e reactivação utilizam operações administrativas próprias e não alteram as associações dos membros nas empresas.</p>
     </section>
   );
 }
