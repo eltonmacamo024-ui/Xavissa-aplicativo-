@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useRef } from 'react';
 import {
   Navigate,
   Route,
@@ -1518,12 +1518,382 @@ function Shell({ session, onExit }) {
 
 /* PORTAL DO FUNDADOR */
 
+const COUNTRIES = [
+  'África do Sul',
+  'Albânia',
+  'Alemanha',
+  'Andorra',
+  'Angola',
+  'Antígua e Barbuda',
+  'Arábia Saudita',
+  'Argélia',
+  'Argentina',
+  'Arménia',
+  'Austrália',
+  'Áustria',
+  'Azerbaijão',
+  'Bahamas',
+  'Bangladesh',
+  'Barbados',
+  'Barém',
+  'Bélgica',
+  'Belize',
+  'Benim',
+  'Bielorrússia',
+  'Bolívia',
+  'Botswana',
+  'Brasil',
+  'Brunei',
+  'Bulgária',
+  'Burkina Faso',
+  'Burundi',
+  'Butão',
+  'Cabo Verde',
+  'Camarões',
+  'Camboja',
+  'Canadá',
+  'Catar',
+  'Cazaquistão',
+  'Chade',
+  'Chile',
+  'China',
+  'Chipre',
+  'Colômbia',
+  'Comores',
+  'Coreia do Norte',
+  'Coreia do Sul',
+  'Costa do Marfim',
+  'Costa Rica',
+  'Croácia',
+  'Cuba',
+  'Dinamarca',
+  'Djibouti',
+  'Dominica',
+  'Egipto',
+  'El Salvador',
+  'Emirados Árabes Unidos',
+  'Equador',
+  'Eritreia',
+  'Eslováquia',
+  'Eslovénia',
+  'Espanha',
+  'Estados Unidos',
+  'Estónia',
+  'Etiópia',
+  'Fiji',
+  'Filipinas',
+  'Finlândia',
+  'França',
+  'Gabão',
+  'Gâmbia',
+  'Gana',
+  'Geórgia',
+  'Granada',
+  'Grécia',
+  'Guatemala',
+  'Guiana',
+  'Guiné',
+  'Guiné-Bissau',
+  'Guiné Equatorial',
+  'Haiti',
+  'Honduras',
+  'Hungria',
+  'Iémen',
+  'Índia',
+  'Indonésia',
+  'Irão',
+  'Iraque',
+  'Irlanda',
+  'Islândia',
+  'Israel',
+  'Itália',
+  'Jamaica',
+  'Japão',
+  'Jordânia',
+  'Kuwait',
+  'Laos',
+  'Lesoto',
+  'Letónia',
+  'Líbano',
+  'Libéria',
+  'Líbia',
+  'Liechtenstein',
+  'Lituânia',
+  'Luxemburgo',
+  'Madagáscar',
+  'Malásia',
+  'Malawi',
+  'Maldivas',
+  'Mali',
+  'Malta',
+  'Marrocos',
+  'Maurícia',
+  'Mauritânia',
+  'México',
+  'Micronésia',
+  'Moçambique',
+  'Moldávia',
+  'Mónaco',
+  'Mongólia',
+  'Montenegro',
+  'Myanmar',
+  'Namíbia',
+  'Nauru',
+  'Nepal',
+  'Nicarágua',
+  'Níger',
+  'Nigéria',
+  'Noruega',
+  'Nova Zelândia',
+  'Omã',
+  'Países Baixos',
+  'Palau',
+  'Panamá',
+  'Papua-Nova Guiné',
+  'Paquistão',
+  'Paraguai',
+  'Peru',
+  'Polónia',
+  'Portugal',
+  'Quénia',
+  'Quirguistão',
+  'Reino Unido',
+  'República Centro-Africana',
+  'República Checa',
+  'República Democrática do Congo',
+  'República do Congo',
+  'República Dominicana',
+  'Roménia',
+  'Ruanda',
+  'Rússia',
+  'Samoa',
+  'Santa Lúcia',
+  'São Marino',
+  'São Tomé e Príncipe',
+  'Senegal',
+  'Serra Leoa',
+  'Sérvia',
+  'Seychelles',
+  'Singapura',
+  'Síria',
+  'Somália',
+  'Sri Lanka',
+  'Suazilândia',
+  'Sudão',
+  'Sudão do Sul',
+  'Suécia',
+  'Suíça',
+  'Suriname',
+  'Tailândia',
+  'Taiwan',
+  'Tajiquistão',
+  'Tanzânia',
+  'Timor-Leste',
+  'Togo',
+  'Tonga',
+  'Trindade e Tobago',
+  'Tunísia',
+  'Turquemenistão',
+  'Turquia',
+  'Tuvalu',
+  'Ucrânia',
+  'Uganda',
+  'Uruguai',
+  'Uzbequistão',
+  'Vanuatu',
+  'Vaticano',
+  'Venezuela',
+  'Vietname',
+  'Zâmbia',
+  'Zimbabwe'
+];
+
+const MOZAMBIQUE_PROVINCES = {
+  'Niassa': [
+    'Lichinga',
+    'Cuamba',
+    'Marrupa',
+    'Mandimba',
+    'Mavago',
+    'Mecula',
+    'Mecanhelas',
+    'Majune',
+    'Muembe',
+    'Ngauma',
+    'Nipepe',
+    'Sanga',
+    'Metarica',
+    'Lago'
+  ],
+  'Cabo Delgado': [
+    'Pemba',
+    'Ancuabe',
+    'Balama',
+    'Chiúre',
+    'Ibo',
+    'Macomia',
+    'Mecúfi',
+    'Meluco',
+    'Metuge',
+    'Mocímboa da Praia',
+    'Montepuez',
+    'Mueda',
+    'Muidumbe',
+    'Namuno',
+    'Nangade',
+    'Palma',
+    'Quissanga'
+  ],
+  'Nampula': [
+    'Nampula',
+    'Angoche',
+    'Eráti',
+    'Ilha de Moçambique',
+    'Lalaua',
+    'Malema',
+    'Meconta',
+    'Mecubúri',
+    'Memba',
+    'Mogincual',
+    'Mogovolas',
+    'Moma',
+    'Monapo',
+    'Mossuril',
+    'Muecate',
+    'Murrupula',
+    'Nacala-a-Velha',
+    'Nacala-Porto',
+    'Nacarôa',
+    'Rapale',
+    'Ribáuè'
+  ],
+  'Zambézia': [
+    'Quelimane',
+    'Alto Molócuè',
+    'Chinde',
+    'Derre',
+    'Gilé',
+    'Gurúè',
+    'Ile',
+    'Inhassunge',
+    'Lugela',
+    'Maganja da Costa',
+    'Milange',
+    'Mocuba',
+    'Mopeia',
+    'Morrumbala',
+    'Mulevala',
+    'Namacurra',
+    'Namarroi',
+    'Nicoadala',
+    'Pebane'
+  ],
+  'Tete': [
+    'Tete',
+    'Angónia',
+    'Cahora-Bassa',
+    'Changara',
+    'Chifunde',
+    'Chiuta',
+    'Dôa',
+    'Macanga',
+    'Marávia',
+    'Moatize',
+    'Mutarara',
+    'Tsangano',
+    'Zumbo'
+  ],
+  'Manica': [
+    'Chimoio',
+    'Bárue',
+    'Gondola',
+    'Guro',
+    'Macate',
+    'Machaze',
+    'Macossa',
+    'Manica',
+    'Mossurize',
+    'Sussundenga',
+    'Tambara',
+    'Vanduzi'
+  ],
+  'Sofala': [
+    'Beira',
+    'Búzi',
+    'Caia',
+    'Chemba',
+    'Cheringoma',
+    'Chibabava',
+    'Dondo',
+    'Gorongosa',
+    'Machanga',
+    'Maringué',
+    'Marromeu',
+    'Muanza',
+    'Nhamatanda'
+  ],
+  'Inhambane': [
+    'Inhambane',
+    'Funhalouro',
+    'Govuro',
+    'Homoíne',
+    'Inharrime',
+    'Inhassoro',
+    'Jangamo',
+    'Mabote',
+    'Massinga',
+    'Morrumbene',
+    'Panda',
+    'Vilankulo',
+    'Zavala'
+  ],
+  'Gaza': [
+    'Xai-Xai',
+    'Bilene',
+    'Chibuto',
+    'Chicualacuala',
+    'Chigubo',
+    'Chókwè',
+    'Guijá',
+    'Limpopo',
+    'Mabalane',
+    'Manjacaze',
+    'Massingir',
+    'Mapai',
+    'Mandlakazi'
+  ],
+  'Maputo Província': [
+    'Boane',
+    'Magude',
+    'Manhiça',
+    'Marracuene',
+    'Matola',
+    'Matutuíne',
+    'Moamba',
+    'Namaacha'
+  ],
+  'Maputo Cidade': [
+    'KaMpfumo',
+    'Nlhamankulu',
+    'KaMaxakeni',
+    'KaMavota',
+    'KaMubukwana',
+    'KaTembe',
+    'KaNyaka'
+  ]
+};
+
 function FounderPortal({ session, onExit }) {
   const [registration, setRegistration] = useState(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
+
+  const countryRef = useRef(null);
+
+  const [countrySearch, setCountrySearch] = useState('Moçambique');
+  const [countryOpen, setCountryOpen] = useState(false);
 
   const [form, setForm] = useState({
     name: '',
@@ -1536,14 +1906,26 @@ function FounderPortal({ session, onExit }) {
     category: '',
     province: '',
     district: '',
+    neighborhood: '',
+    street: '',
+    address_number: '',
+    reference_point: '',
+    vat_rate: '',
     branch_name: 'Sede',
     branch_code: 'SEDE',
     branch_address: '',
     branch_phone: session?.user?.user_metadata?.phone || ''
   });
 
+  const mozambique = form.country === 'Moçambique';
+
+  const availableDistricts = MOZAMBIQUE_PROVINCES[form.province] || [];
+
   async function loadRegistration() {
-    if (!supabase) return;
+    if (!supabase) {
+      setLoading(false);
+      return;
+    }
 
     setLoading(true);
     setError('');
@@ -1573,12 +1955,22 @@ function FounderPortal({ session, onExit }) {
           country: company.country || 'Moçambique',
           category: company.category || '',
           province: company.province || '',
-          district: company.district || ''
+          district: company.district || '',
+          neighborhood: company.neighborhood || '',
+          street: company.street || '',
+          address_number: company.address_number || '',
+          reference_point: company.reference_point || '',
+          vat_rate: company.vat_rate == null
+            ? ''
+            : String(company.vat_rate)
         }));
+
+        setCountrySearch(company.country || 'Moçambique');
       }
 
     } catch (err) {
       console.error('Erro ao consultar candidatura:', err);
+
       setError(
         'Não foi possível consultar o estado da candidatura. Tente novamente.'
       );
@@ -1591,6 +1983,25 @@ function FounderPortal({ session, onExit }) {
     loadRegistration();
   }, []);
 
+  useEffect(() => {
+    function handleOutsideClick(event) {
+      if (
+        countryRef.current &&
+        !countryRef.current.contains(event.target)
+      ) {
+        setCountryOpen(false);
+      }
+    }
+
+    document.addEventListener('mousedown', handleOutsideClick);
+    document.addEventListener('touchstart', handleOutsideClick);
+
+    return () => {
+      document.removeEventListener('mousedown', handleOutsideClick);
+      document.removeEventListener('touchstart', handleOutsideClick);
+    };
+  }, []);
+
   function updateField(e) {
     const { name, value } = e.target;
 
@@ -1599,6 +2010,27 @@ function FounderPortal({ session, onExit }) {
       [name]: value
     }));
   }
+
+  function selectCountry(country) {
+    setForm(previous => ({
+      ...previous,
+      country,
+      province: '',
+      district: ''
+    }));
+
+    setCountrySearch(country);
+    setCountryOpen(false);
+  }
+
+  const filteredCountries = COUNTRIES.filter(country =>
+    country.toLowerCase().normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .includes(
+        countrySearch.toLowerCase().normalize('NFD')
+          .replace(/[\u0300-\u036f]/g, '')
+      )
+  );
 
   async function submitRegistration(e) {
     e.preventDefault();
@@ -1620,12 +2052,24 @@ function FounderPortal({ session, onExit }) {
       !form.email.trim() ||
       !form.phone.trim() ||
       !form.address.trim() ||
+      !form.country.trim() ||
       !form.category.trim() ||
       !form.province.trim() ||
       !form.district.trim()
     ) {
       setError('Preencha todos os campos obrigatórios.');
       return;
+    }
+
+    let vatRate = null;
+
+    if (form.vat_rate.trim() !== '') {
+      vatRate = Number(form.vat_rate);
+
+      if (!Number.isFinite(vatRate) || vatRate < 0 || vatRate > 100) {
+        setError('Introduza uma taxa de IVA válida entre 0 e 100.');
+        return;
+      }
     }
 
     setBusy(true);
@@ -1651,7 +2095,12 @@ function FounderPortal({ session, onExit }) {
         p_branch_name: form.branch_name.trim(),
         p_branch_code: form.branch_code.trim(),
         p_branch_address: form.branch_address.trim(),
-        p_branch_phone: form.branch_phone.trim()
+        p_branch_phone: form.branch_phone.trim(),
+        p_neighborhood: form.neighborhood.trim() || null,
+        p_street: form.street.trim() || null,
+        p_address_number: form.address_number.trim() || null,
+        p_reference_point: form.reference_point.trim() || null,
+        p_vat_rate: vatRate
       });
 
       if (error) throw error;
@@ -1752,7 +2201,14 @@ function FounderPortal({ session, onExit }) {
 
   return (
     <main className="login">
-      <section className="loginbox">
+      <section
+        className="loginbox"
+        style={{
+          width: '100%',
+          maxWidth: '680px',
+          boxSizing: 'border-box'
+        }}
+      >
         <Brand />
 
         <p className="eyebrow">PORTAL DO FUNDADOR</p>
@@ -1777,30 +2233,311 @@ function FounderPortal({ session, onExit }) {
         )}
 
         <form onSubmit={submitRegistration}>
+
+          <h3>Identificação da empresa</h3>
+
           {[
-            ['name', 'Nome legal da empresa'],
-            ['trade_name', 'Nome comercial'],
-            ['nuit', 'NUIT'],
-            ['email', 'Email empresarial'],
-            ['phone', 'Telefone empresarial'],
-            ['address', 'Endereço'],
-            ['country', 'País'],
-            ['category', 'Categoria da actividade'],
-            ['province', 'Província'],
-            ['district', 'Distrito'],
+            ['name', 'Nome legal da empresa', true],
+            ['trade_name', 'Nome comercial', false],
+            ['nuit', 'NUIT', true],
+            ['email', 'Email empresarial', true],
+            ['phone', 'Telefone empresarial', true],
+            ['category', 'Categoria da actividade', true]
+          ].map(([field, label, required]) => (
+            <div key={field} style={{ marginBottom: '14px' }}>
+              <label htmlFor={`company-${field}`}>{label}</label>
+
+              <input
+                id={`company-${field}`}
+                name={field}
+                type={field === 'email' ? 'email' : 'text'}
+                value={form[field]}
+                onChange={updateField}
+                required={required}
+                autoComplete="off"
+                style={{
+                  width: '100%',
+                  minHeight: '46px',
+                  boxSizing: 'border-box',
+                  fontSize: '16px'
+                }}
+              />
+            </div>
+          ))}
+
+          <h3 style={{ marginTop: '28px' }}>Localização da empresa</h3>
+
+          <div
+            ref={countryRef}
+            style={{ position: 'relative', marginBottom: '14px' }}
+          >
+            <label htmlFor="country-search">País</label>
+
+            <input
+              id="country-search"
+              type="text"
+              value={countrySearch}
+              placeholder="Pesquisar país..."
+              autoComplete="off"
+              onFocus={() => {
+                setCountryOpen(true);
+                setCountrySearch(form.country);
+              }}
+              onChange={e => {
+                setCountrySearch(e.target.value);
+                setCountryOpen(true);
+              }}
+              onKeyDown={e => {
+                if (e.key === 'Escape') {
+                  setCountryOpen(false);
+                  setCountrySearch(form.country);
+                }
+
+                if (e.key === 'Enter' && filteredCountries.length > 0) {
+                  e.preventDefault();
+                  selectCountry(filteredCountries[0]);
+                }
+              }}
+              role="combobox"
+              aria-expanded={countryOpen}
+              aria-controls="country-options"
+              aria-autocomplete="list"
+              style={{
+                width: '100%',
+                minHeight: '48px',
+                boxSizing: 'border-box',
+                fontSize: '16px'
+              }}
+            />
+
+            {countryOpen && (
+              <div
+                id="country-options"
+                role="listbox"
+                style={{
+                  position: 'absolute',
+                  zIndex: 1000,
+                  top: '100%',
+                  left: 0,
+                  right: 0,
+                  maxHeight: '230px',
+                  overflowY: 'auto',
+                  background: '#fff',
+                  border: '1px solid #dce3dc',
+                  borderRadius: '12px',
+                  marginTop: '4px',
+                  boxShadow: '0 8px 24px rgba(0,0,0,0.12)'
+                }}
+              >
+                {filteredCountries.length === 0 ? (
+                  <div style={{ padding: '14px' }}>
+                    Nenhum país encontrado.
+                  </div>
+                ) : (
+                  filteredCountries.map(country => (
+                    <button
+                      key={country}
+                      type="button"
+                      role="option"
+                      aria-selected={form.country === country}
+                      onClick={() => selectCountry(country)}
+                      style={{
+                        display: 'block',
+                        width: '100%',
+                        minHeight: '44px',
+                        textAlign: 'left',
+                        padding: '12px 15px',
+                        border: 'none',
+                        borderBottom: '1px solid #edf0ed',
+                        background: form.country === country
+                          ? '#edf5ed'
+                          : '#fff',
+                        color: '#17251a',
+                        fontSize: '16px',
+                        cursor: 'pointer'
+                      }}
+                    >
+                      {country}
+                      {form.country === country ? ' ✓' : ''}
+                    </button>
+                  ))
+                )}
+              </div>
+            )}
+          </div>
+
+          <div style={{ marginBottom: '14px' }}>
+            <label htmlFor="province">Província / Estado / Região</label>
+
+            {mozambique ? (
+              <select
+                id="province"
+                name="province"
+                value={form.province}
+                onChange={e => {
+                  setForm(previous => ({
+                    ...previous,
+                    province: e.target.value,
+                    district: ''
+                  }));
+                }}
+                required
+                style={{
+                  width: '100%',
+                  minHeight: '48px',
+                  fontSize: '16px',
+                  boxSizing: 'border-box'
+                }}
+              >
+                <option value="">Seleccione a província</option>
+
+                {Object.keys(MOZAMBIQUE_PROVINCES).map(province => (
+                  <option key={province} value={province}>
+                    {province}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <input
+                id="province"
+                name="province"
+                value={form.province}
+                onChange={updateField}
+                placeholder="Introduza a região ou província"
+                required
+                style={{
+                  width: '100%',
+                  minHeight: '48px',
+                  boxSizing: 'border-box',
+                  fontSize: '16px'
+                }}
+              />
+            )}
+          </div>
+
+          <div style={{ marginBottom: '14px' }}>
+            <label htmlFor="district">Distrito / Cidade</label>
+
+            {mozambique && availableDistricts.length > 0 ? (
+              <select
+                id="district"
+                name="district"
+                value={form.district}
+                onChange={updateField}
+                required
+                style={{
+                  width: '100%',
+                  minHeight: '48px',
+                  fontSize: '16px',
+                  boxSizing: 'border-box'
+                }}
+              >
+                <option value="">Seleccione o distrito ou cidade</option>
+
+                {availableDistricts.map(district => (
+                  <option key={district} value={district}>
+                    {district}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <input
+                id="district"
+                name="district"
+                value={form.district}
+                onChange={updateField}
+                placeholder="Introduza o distrito ou cidade"
+                required
+                style={{
+                  width: '100%',
+                  minHeight: '48px',
+                  boxSizing: 'border-box',
+                  fontSize: '16px'
+                }}
+              />
+            )}
+          </div>
+
+          <h3 style={{ marginTop: '28px' }}>Endereço detalhado</h3>
+
+          {[
+            ['address', 'Endereço geral', true],
+            ['neighborhood', 'Bairro / Povoação', false],
+            ['street', 'Rua / Avenida', false],
+            ['address_number', 'Número / Quarteirão', false],
+            ['reference_point', 'Ponto de referência', false]
+          ].map(([field, label, required]) => (
+            <div key={field} style={{ marginBottom: '14px' }}>
+              <label htmlFor={`address-${field}`}>{label}</label>
+
+              <input
+                id={`address-${field}`}
+                name={field}
+                value={form[field]}
+                onChange={updateField}
+                required={required}
+                style={{
+                  width: '100%',
+                  minHeight: '46px',
+                  boxSizing: 'border-box',
+                  fontSize: '16px'
+                }}
+              />
+            </div>
+          ))}
+
+          <h3 style={{ marginTop: '28px' }}>Informação fiscal</h3>
+
+          <div style={{ marginBottom: '14px' }}>
+            <label htmlFor="vat_rate">Taxa de IVA (%)</label>
+
+            <input
+              id="vat_rate"
+              name="vat_rate"
+              type="number"
+              min="0"
+              max="100"
+              step="0.01"
+              value={form.vat_rate}
+              onChange={updateField}
+              placeholder="Deixe vazio se não aplicável"
+              style={{
+                width: '100%',
+                minHeight: '46px',
+                boxSizing: 'border-box',
+                fontSize: '16px'
+              }}
+            />
+
+            <small className="muted">
+              Campo opcional. Pode deixar em branco caso a taxa
+              não esteja definida ou não seja aplicável.
+            </small>
+          </div>
+
+          <h3 style={{ marginTop: '28px' }}>Dados da sede</h3>
+
+          {[
             ['branch_name', 'Nome da sede'],
             ['branch_code', 'Código da sede'],
             ['branch_address', 'Endereço da sede'],
             ['branch_phone', 'Telefone da sede']
           ].map(([field, label]) => (
-            <div key={field}>
-              <label>{label}</label>
+            <div key={field} style={{ marginBottom: '14px' }}>
+              <label htmlFor={`branch-${field}`}>{label}</label>
 
               <input
+                id={`branch-${field}`}
                 name={field}
                 value={form[field]}
                 onChange={updateField}
-                required={!['trade_name'].includes(field)}
+                required
+                style={{
+                  width: '100%',
+                  minHeight: '46px',
+                  boxSizing: 'border-box',
+                  fontSize: '16px'
+                }}
               />
             </div>
           ))}
@@ -1809,12 +2546,18 @@ function FounderPortal({ session, onExit }) {
             className="primary"
             type="submit"
             disabled={busy}
+            style={{
+              width: '100%',
+              marginTop: '18px',
+              minHeight: '50px'
+            }}
           >
             {busy
               ? 'A submeter...'
               : companyStatus === 'rejected'
                 ? 'Reenviar candidatura'
                 : 'Submeter empresa'}
+
             {!busy && <ArrowRight size={17} />}
           </button>
         </form>
@@ -1826,7 +2569,7 @@ function FounderPortal({ session, onExit }) {
         )}
 
         {message && (
-          <div className="notice">
+          <div className="notice" role="status">
             {message}
           </div>
         )}
@@ -1834,7 +2577,7 @@ function FounderPortal({ session, onExit }) {
         <button
           className="primary"
           onClick={onExit}
-          style={{ marginTop: '15px' }}
+          style={{ marginTop: '15px', width: '100%' }}
         >
           <LogOut size={17} />
           Terminar sessão
@@ -1843,7 +2586,6 @@ function FounderPortal({ session, onExit }) {
     </main>
   );
 }
-
 /* VERIFICAÇÃO DE PERMISSÕES */
 
 function AccessControl({ session, onExit }) {
