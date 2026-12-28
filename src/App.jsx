@@ -898,6 +898,61 @@ const [rejectionNote, setRejectionNote] = useState('');
     setActionBusy(false);
   }
 }
+  async function handleReject() {
+  if (!selected || selected.status !== 'pending') return;
+
+  if (rejectionNote.trim().length < 5) {
+    setError('O motivo da rejeição deve ter pelo menos 5 caracteres.');
+    return;
+  }
+
+  const confirmed = window.confirm(
+    `Tem a certeza de que pretende rejeitar a candidatura de ${selected.name}?`
+  );
+
+  if (!confirmed) return;
+
+  setActionBusy(true);
+  setActionMsg('');
+  setError('');
+
+  try {
+    const { error } = await supabase.rpc(
+      'reject_company',
+      {
+        target_company: selected.id,
+        rejection_note: rejectionNote.trim()
+      }
+    );
+
+    if (error) throw error;
+
+    const { data, error: refreshError } = await supabase
+      .from('companies')
+      .select('*')
+      .eq('id', selected.id)
+      .single();
+
+    if (refreshError) throw refreshError;
+
+    setSelected(data);
+    setRejectionNote('');
+
+    await loadCompanyDetails(data);
+    await loadCompanies();
+
+    setActionMsg(
+      'Candidatura rejeitada. O motivo foi guardado e o fundador poderá corrigir os dados e reenviar.'
+    );
+
+  } catch (err) {
+    console.error('Erro ao rejeitar empresa:', err);
+    setError(err.message || 'Não foi possível rejeitar esta empresa.');
+  } finally {
+    setActionBusy(false);
+  }
+}
+  
 
   useEffect(() => {
     loadCompanies();
