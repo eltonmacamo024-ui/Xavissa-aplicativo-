@@ -3082,7 +3082,6 @@ function AccessControl({ session, onExit }) {
       active = false;
     };
   }, [session?.user?.id]);
-
   if (status === 'checking') {
     return (
       <div className="loading">
@@ -3093,13 +3092,13 @@ function AccessControl({ session, onExit }) {
   }
 
   if (status === 'denied') {
-  return (
-    <FounderPortal
-      session={session}
-      onExit={onExit}
-    />
-  );
-}
+    return (
+      <FounderPortal
+        session={session}
+        onExit={onExit}
+      />
+    );
+  }
 
   return (
     <Shell
