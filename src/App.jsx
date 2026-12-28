@@ -1746,13 +1746,13 @@ function AccessControl({ session, onExit }) {
   }
 
   if (status === 'denied') {
-    return (
-      <Unauthorized
-        email={session?.user?.email}
-        onExit={onExit}
-      />
-    );
-  }
+  return (
+    <FounderPortal
+      session={session}
+      onExit={onExit}
+    />
+  );
+}
 
   return (
     <Shell
