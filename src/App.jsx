@@ -853,6 +853,51 @@ const [rejectionNote, setRejectionNote] = useState('');
       setDetailLoading(false);
     }
   }
+  async function handleApprove() {
+  if (!selected || selected.status !== 'pending') return;
+
+  const confirmed = window.confirm(
+    `Tem a certeza de que pretende aprovar a empresa ${selected.name}?`
+  );
+
+  if (!confirmed) return;
+
+  setActionBusy(true);
+  setActionMsg('');
+  setError('');
+
+  try {
+    const { error } = await supabase.rpc(
+      'approve_company_registration',
+      { target_company: selected.id }
+    );
+
+    if (error) throw error;
+
+    const { data, error: refreshError } = await supabase
+      .from('companies')
+      .select('*')
+      .eq('id', selected.id)
+      .single();
+
+    if (refreshError) throw refreshError;
+
+    setSelected(data);
+
+    await loadCompanyDetails(data);
+    await loadCompanies();
+
+    setActionMsg(
+      'Empresa aprovada com sucesso. O fundador e o gestor principal foram activados.'
+    );
+
+  } catch (err) {
+    console.error('Erro ao aprovar empresa:', err);
+    setError(err.message || 'Não foi possível aprovar esta empresa.');
+  } finally {
+    setActionBusy(false);
+  }
+}
 
   useEffect(() => {
     loadCompanies();
