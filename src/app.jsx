@@ -44,7 +44,6 @@ const items = [
   ['Visão geral', '/', LayoutDashboard],
   ['Empresas', '/empresas', Building2],
   ['Utilizadores', '/utilizadores', Users],
-  ['Sistemas', '/sistemas', Package],
   ['Vendas', '/vendas', ShoppingCart],
   ['Produtos e stock', '/stock', Package],
   ['Indicadores', '/indicadores', ChartNoAxesCombined],
@@ -81,152 +80,147 @@ function Login() {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState('');
   const [success, setSuccess] = useState(false);
-async function handleLogin(e) {
-  e.preventDefault();
-  setMsg('');
 
-  if (!supabase || !isSupabaseConfigured) {
-    setMsg('A ligação ao servidor não está configurada.');
-    return;
-  }
+  async function handleLogin(e) {
+    e.preventDefault();
+    setMsg('');
 
-  if (!email.trim() || !password) {
-    setMsg('Introduza o email e a palavra-passe.');
-    return;
-  }
-
-  setBusy(true);
-
-  try {
-    const { error } = await supabase.auth.signInWithPassword({
-      email: email.trim(),
-      password
-    });
-
-    if (error) {
-      throw error;
+    if (!supabase || !isSupabaseConfigured) {
+      setMsg('A ligação ao servidor não está configurada.');
+      return;
     }
 
+    if (!email.trim() || !password) {
+      setMsg('Introduza o email e a palavra-passe.');
+      return;
+    }
+
+    setBusy(true);
+
+    try {
+      const { error } = await supabase.auth.signInWithPassword({
+        email: email.trim(),
+        password
+      });
+
+      if (error) {
+        setMsg('Não foi possível iniciar sessão. Verifique os dados e tente novamente.');
+      }
   } catch (err) {
-    console.error('Erro ao iniciar sessão:', err);
+  console.error('Erro detalhado no registo:', err);
 
-    setMsg(
-      err?.message ||
-      'Não foi possível iniciar sessão. Verifique os seus dados.'
-    );
+  setMsg(
+    err?.message ||
+    'Erro desconhecido ao criar a conta.'
+  );
 
-  } finally {
-    setBusy(false);
+} finally {
+  setBusy(false);
+}
   }
+
+  async function handleRegister(e) {
+    e.preventDefault();
+    setMsg('');
+    setSuccess(false);
+
+    if (!supabase || !isSupabaseConfigured) {
+      setMsg('A ligação ao servidor não está configurada.');
+      return;
+    }
+
+    if (!name.trim() || !phone.trim() || !email.trim()) {
+      setMsg('Preencha todos os campos.');
+      return;
+    }
+
+    if (password.length < 8) {
+      setMsg('A palavra-passe deve ter pelo menos 8 caracteres.');
+      return;
+    }
+
+    if (password !== confirmPassword) {
+      setMsg('As palavras-passe não coincidem.');
+      return;
+    }
+
+    setBusy(true);
+
+    try {
+      const { data, error } = await supabase.auth.signUp({
+        email: email.trim(),
+        password,
+        options: {
+          data: {
+            full_name: name.trim(),
+            phone: phone.trim()
+          },
+          emailRedirectTo: window.location.origin
+        }
+      });
+
+      if (error) {
+        throw error;
+      }
+
+      if (data.user) {
+        setSuccess(true);
+        setMsg(
+          'A sua conta foi criada. Consulte o seu email e confirme o endereço para continuar com o registo da empresa.'
+        );
+      }
+
+   } catch (err) {
+  console.error('Erro detalhado no registo:', err);
+
+  setMsg(
+    err?.message ||
+    'Erro desconhecido ao criar a conta.'
+  );
+
+} finally {
+  setBusy(false);
 }
 
-async function handleRegister(e) {
-  e.preventDefault();
-  setMsg('');
-  setSuccess(false);
+  async function handleRecovery() {
+    setMsg('');
 
-  if (!supabase || !isSupabaseConfigured) {
-    setMsg('A ligação ao servidor não está configurada.');
-    return;
-  }
-
-  if (!name.trim() || !phone.trim() || !email.trim()) {
-    setMsg('Preencha todos os campos.');
-    return;
-  }
-
-  if (password.length < 8) {
-    setMsg('A palavra-passe deve ter pelo menos 8 caracteres.');
-    return;
-  }
-
-  if (password !== confirmPassword) {
-    setMsg('As palavras-passe não coincidem.');
-    return;
-  }
-
-  setBusy(true);
-
-  try {
-    const { data, error } = await supabase.auth.signUp({
-      email: email.trim(),
-      password,
-      options: {
-        data: {
-          full_name: name.trim(),
-          phone: phone.trim()
-        },
-        emailRedirectTo: window.location.origin
-      }
-    });
-
-    if (error) {
-      throw error;
+    if (!email.trim()) {
+      setMsg('Introduza primeiro o seu email para recuperar a palavra-passe.');
+      return;
     }
 
-    if (data.user) {
-      setSuccess(true);
-      setMsg(
-        'A sua conta foi criada. Consulte o seu email e confirme o endereço para continuar com o registo da empresa.'
+    if (!supabase) {
+      setMsg('A ligação ao servidor não está configurada.');
+      return;
+    }
+
+    setBusy(true);
+
+    try {
+      const { error } = await supabase.auth.resetPasswordForEmail(
+        email.trim(),
+        {
+          redirectTo: `${window.location.origin}/reset-password`
+        }
       );
-    }
 
-  } catch (err) {
-    console.error('Erro detalhado no registo:', err);
-
-    setMsg(
-      err?.message ||
-      'Erro desconhecido ao criar a conta.'
-    );
-
-  } finally {
-    setBusy(false);
-  }
-}
-
-async function handleRecovery() {
-  setMsg('');
-
-  if (!email.trim()) {
-    setMsg('Introduza primeiro o seu email para recuperar a palavra-passe.');
-    return;
-  }
-
-  if (!supabase) {
-    setMsg('A ligação ao servidor não está configurada.');
-    return;
-  }
-
-  setBusy(true);
-
-  try {
-    const { error } = await supabase.auth.resetPasswordForEmail(
-      email.trim(),
-      {
-        redirectTo: `${window.location.origin}/reset-password`
+      if (error) {
+        setMsg('Não foi possível solicitar a recuperação. Verifique a configuração do serviço.');
+      } else {
+        setMsg('Se o endereço estiver registado, receberá um email com as instruções de recuperação.');
       }
-    );
-
-    if (error) {
-      setMsg('Não foi possível solicitar a recuperação. Verifique a configuração do serviço.');
-    } else {
-      setMsg('Se o endereço estiver registado, receberá um email com as instruções de recuperação.');
+    } catch {
+      setMsg('Erro de comunicação. Tente novamente.');
+    } finally {
+      setBusy(false);
     }
 
-  } catch (err) {
-    console.error('Erro na recuperação:', err);
-    setMsg('Erro de comunicação. Tente novamente.');
-
-  } finally {
-    setBusy(false);
+  function changeMode(newMode) {
+    setMode(newMode);
+    setMsg('');
+    setSuccess(false);
   }
-}
-
-function changeMode(newMode) {
-  setMode(newMode);
-  setMsg('');
-  setSuccess(false);
-}
 
   return (
     <main className="login">
@@ -1853,318 +1847,6 @@ function Empresas() {
   );
 }
 
-/* GESTÃO ADMINISTRATIVA DE UTILIZADORES DA PLATAFORMA */
-
-function Utilizadores() {
-  const [users, setUsers] = useState([]);
-  const [memberships, setMemberships] = useState([]);
-  const [companies, setCompanies] = useState([]);
-  const [selected, setSelected] = useState(null);
-  const [history, setHistory] = useState([]);
-  const [search, setSearch] = useState('');
-  const [view, setView] = useState('all');
-  const [loading, setLoading] = useState(true);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-  const [message, setMessage] = useState('');
-
-  async function loadUsers() {
-    if (!supabase || !isSupabaseConfigured) {
-      setError('Ligação ao Supabase não configurada.');
-      setLoading(false);
-      return;
-    }
-    setLoading(true);
-    setError('');
-    try {
-      const [usersResult, membersResult, companiesResult] = await Promise.all([
-        supabase.from('user_profiles')
-          .select('id, full_name, phone, avatar_url, platform_role, account_status, created_at, updated_at')
-          .order('created_at', { ascending: false }),
-        supabase.from('company_members')
-          .select('id, company_id, user_id, status, is_primary_manager, created_at'),
-        supabase.from('companies').select('id, name, trade_name, status')
-      ]);
-      if (usersResult.error) throw usersResult.error;
-      if (membersResult.error) throw membersResult.error;
-      if (companiesResult.error) throw companiesResult.error;
-      setUsers(usersResult.data || []);
-      setMemberships(membersResult.data || []);
-      setCompanies(companiesResult.data || []);
-      if (selected) setSelected((usersResult.data || []).find((u) => u.id === selected.id) || null);
-    } catch (err) {
-      console.error('Erro ao carregar utilizadores:', err);
-      setError(err?.message || 'Não foi possível carregar os dados. Verifique as permissões RLS.');
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  async function loadUserHistory(userId) {
-    setHistory([]);
-    const { data, error: historyError } = await supabase
-      .from('audit_logs')
-      .select('id, action, entity_type, entity_id, old_data, new_data, reason, created_at, user_id')
-      .eq('entity_id', userId)
-      .order('created_at', { ascending: false }).limit(30);
-    if (historyError) {
-      console.warn('Histórico indisponível:', historyError);
-      return;
-    }
-    setHistory(data || []);
-  }
-
-  useEffect(() => { loadUsers(); }, []);
-
-  const counts = {
-    all: users.length,
-    pending: users.filter((u) => u.account_status === 'pending').length,
-    approved: users.filter((u) => u.account_status === 'approved').length,
-    suspended: users.filter((u) => u.account_status === 'suspended').length,
-    admins: users.filter((u) => u.platform_role === 'platform_admin').length,
-    members: memberships.length
-  };
-
-  const filteredUsers = users.filter((user) => {
-    const term = search.trim().toLowerCase();
-    const matchesSearch = !term || [user.full_name, user.phone, user.id, user.platform_role]
-      .some((v) => String(v || '').toLowerCase().includes(term));
-    let matchesView = true;
-    if (['pending', 'approved', 'suspended'].includes(view)) matchesView = user.account_status === view;
-    if (view === 'admins') matchesView = user.platform_role === 'platform_admin';
-    if (view === 'members') matchesView = memberships.some((m) => m.user_id === user.id);
-    return matchesSearch && matchesView;
-  });
-
-  async function handleAccountAction(action) {
-    if (!selected || busy) return;
-
-    const allowed = {
-      approve: selected.account_status === 'pending',
-      reject: selected.account_status === 'pending',
-      suspend: selected.account_status === 'approved' && selected.platform_role !== 'platform_admin',
-      reactivate: selected.account_status === 'suspended' && selected.platform_role !== 'platform_admin'
-    };
-    if (!allowed[action]) return;
-
-    const prompts = {
-      reject: 'Indique o motivo da rejeição (mínimo 5 caracteres):',
-      suspend: 'Indique o motivo da suspensão (mínimo 5 caracteres):',
-      reactivate: 'Indique o motivo da reactivação (mínimo 5 caracteres):'
-    };
-    let reason = null;
-    if (prompts[action]) {
-      reason = window.prompt(prompts[action]);
-      if (reason === null) return;
-      if (reason.trim().length < 5) {
-        setError('O motivo deve ter pelo menos 5 caracteres.');
-        return;
-      }
-    }
-
-    const labels = { approve: 'aprovar', reject: 'rejeitar', suspend: 'suspender', reactivate: 'reactivar' };
-    const verb = labels[action];
-    if (!window.confirm(`Confirma que pretende ${verb} a conta de ${selected.full_name}?`)) return;
-
-    setBusy(true); setError(''); setMessage('');
-    try {
-      const rpcCalls = {
-        approve: () => supabase.rpc('approve_user_account', { target_user: selected.id }),
-        reject: () => supabase.rpc('reject_user_account', { target_user: selected.id, rejection_note: reason.trim() }),
-        suspend: () => supabase.rpc('suspend_platform_user', { target_user: selected.id, suspension_reason: reason.trim() }),
-        reactivate: () => supabase.rpc('reactivate_platform_user', { target_user: selected.id, reactivation_reason: reason.trim() })
-      };
-      const result = await rpcCalls[action]();
-      if (result.error) throw result.error;
-      const successMessages = {
-        approve: 'Conta aprovada com sucesso.',
-        reject: 'Conta rejeitada e colocada no estado suspenso.',
-        suspend: 'Conta suspensa com sucesso.',
-        reactivate: 'Conta reactivada com sucesso.'
-      };
-      setMessage(successMessages[action]);
-      await loadUsers();
-      await loadUserHistory(selected.id);
-    } catch (err) {
-      console.error(`Erro ao ${verb} conta:`, err);
-      setError(err?.message || `Não foi possível ${verb} esta conta.`);
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  const formatDate = (value) => !value ? 'Não disponível' : new Intl.DateTimeFormat('pt-PT', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value));
-  const statusLabel = (status) => ({ pending: 'Pendente', approved: 'Aprovada', suspended: 'Suspensa' })[status] || status || 'Desconhecido';
-  const cardStyle = { background: '#fff', border: '1px solid #e5e7eb', borderRadius: 14, padding: 16, minWidth: 0 };
-  const buttonStyle = { border: '1px solid #d1d5db', borderRadius: 9, padding: '9px 12px', background: '#fff', cursor: 'pointer', fontWeight: 600 };
-  const tabs = [
-    ['all', 'Todas as contas', counts.all], ['pending', 'Aprovação pendente', counts.pending],
-    ['approved', 'Aprovadas', counts.approved], ['suspended', 'Suspensas/rejeitadas', counts.suspended],
-    ['members', 'Com associações', counts.members], ['admins', 'Administradores', counts.admins]
-  ];
-
-  return (
-    <section>
-      <div className="heading" style={{ alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-        <div><p className="eyebrow">ADMINISTRAÇÃO DA PLATAFORMA</p><h1>Utilizadores</h1>
-          <p className="muted">Administração das contas da plataforma e consulta das associações empresariais.</p></div>
-        <button style={buttonStyle} onClick={loadUsers} disabled={loading}><RefreshCw size={15} style={{ verticalAlign: 'middle', marginRight: 6 }} />Actualizar</button>
-      </div>
-      {error && <div className="notice" role="alert">{error}</div>}
-      {message && <div className="notice" role="status">{message}</div>}
-
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(145px, 1fr))', gap: 12, margin: '18px 0' }}>
-        {[
-          ['Total de contas', counts.all], ['Aguardam aprovação', counts.pending],
-          ['Aprovadas', counts.approved], ['Suspensas/rejeitadas', counts.suspended],
-          ['Administradores', counts.admins], ['Associações empresariais', counts.members]
-        ].map(([label, value]) => <div key={label} style={cardStyle}><small className="muted">{label}</small><div style={{ fontSize: 27, fontWeight: 750, marginTop: 5 }}>{loading ? '…' : value}</div></div>)}
-      </div>
-
-      <div style={{ ...cardStyle, marginBottom: 16 }}>
-        <div style={{ display: 'flex', gap: 8, overflowX: 'auto', paddingBottom: 10, marginBottom: 10 }}>
-          {tabs.map(([key, label, count]) => <button key={key} onClick={() => { setView(key); setSelected(null); setHistory([]); }} style={{ ...buttonStyle, flex: '0 0 auto', borderColor: view === key ? '#315b45' : '#d1d5db', background: view === key ? '#edf4ef' : '#fff', color: view === key ? '#244b37' : '#26352c' }}>{label} ({count})</button>)}
-        </div>
-        <div style={{ position: 'relative' }}><Search size={17} style={{ position: 'absolute', left: 11, top: 12, opacity: .55 }} />
-          <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Pesquisar por nome, telefone ou ID" aria-label="Pesquisar utilizadores" style={{ width: '100%', boxSizing: 'border-box', padding: '10px 12px 10px 36px', border: '1px solid #d1d5db', borderRadius: 9 }} />
-        </div>
-      </div>
-
-      <style>{`
-        .user-detail-backdrop {
-          position: fixed;
-          inset: 0;
-          z-index: 1200;
-          display: flex;
-          justify-content: center;
-          align-items: center;
-          padding: 24px;
-          background: rgba(15, 23, 18, .48);
-          box-sizing: border-box;
-        }
-        .user-detail-panel {
-          width: min(760px, 100%);
-          max-height: min(88vh, 900px);
-          overflow-y: auto;
-          overscroll-behavior: contain;
-          background: #fff;
-          border: 1px solid #e5e7eb;
-          border-radius: 18px;
-          padding: 22px;
-          box-sizing: border-box;
-          overflow-wrap: anywhere;
-          box-shadow: 0 20px 60px rgba(0, 0, 0, .2);
-        }
-        .user-detail-header {
-          position: sticky;
-          top: -22px;
-          z-index: 2;
-          display: flex;
-          justify-content: space-between;
-          align-items: center;
-          gap: 12px;
-          margin: -22px -22px 18px;
-          padding: 18px 22px;
-          background: #fff;
-          border-bottom: 1px solid #e5e7eb;
-        }
-        @media (max-width: 640px) {
-          .user-detail-backdrop {
-            display: block;
-            padding: 0;
-            background: #f3f5f3;
-          }
-          .user-detail-panel {
-            width: 100%;
-            height: 100dvh;
-            max-height: 100dvh;
-            min-height: 100vh;
-            border: 0;
-            border-radius: 0;
-            padding: 18px 16px calc(24px + env(safe-area-inset-bottom));
-            box-shadow: none;
-          }
-          .user-detail-header {
-            top: -18px;
-            margin: -18px -16px 18px;
-            padding: 14px 16px;
-          }
-        }
-      `}</style>
-
-      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 16, alignItems: 'start' }}>
-        <div style={cardStyle}>
-          <h2 style={{ fontSize: 17, margin: '0 0 14px' }}>{tabs.find((t) => t[0] === view)?.[1] || 'Contas registadas'}</h2>
-          {loading ? <p className="muted">A carregar utilizadores…</p> : filteredUsers.length === 0 ? <p className="muted">Não existem registos nesta categoria.</p> : (
-            <div style={{ display: 'grid', gap: 8 }}>
-              {filteredUsers.map((user) => {
-                const userMemberships = memberships.filter((m) => m.user_id === user.id);
-                return <button key={user.id} onClick={() => { setSelected(user); loadUserHistory(user.id); setMessage(''); setError(''); }} style={{ textAlign: 'left', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, padding: 12, border: selected?.id === user.id ? '2px solid #315b45' : '1px solid #e5e7eb', borderRadius: 10, background: selected?.id === user.id ? '#f3f7f4' : '#fff', cursor: 'pointer' }}>
-                  <span style={{ minWidth: 0 }}><strong style={{ display: 'block', overflowWrap: 'anywhere' }}>{user.full_name || 'Sem nome'}</strong>
-                    <small className="muted">{user.phone || 'Sem telefone'} · {user.platform_role}</small>
-                    <small className="muted" style={{ display: 'block' }}>{userMemberships.length} associação(ões) · Registo: {formatDate(user.created_at)}</small>
-                  </span><span style={{ whiteSpace: 'nowrap', fontSize: 12, fontWeight: 700 }}>{statusLabel(user.account_status)} <ChevronRight size={14} style={{ verticalAlign: 'middle' }} /></span>
-                </button>;
-              })}
-            </div>
-          )}
-        </div>
-
-        {selected && <div className="user-detail-backdrop" onClick={() => { setSelected(null); setHistory([]); }}>
-          <section className="user-detail-panel" role="dialog" aria-modal="true" aria-labelledby="user-detail-title" onClick={(event) => event.stopPropagation()}>
-          <div className="user-detail-header"><h2 id="user-detail-title" style={{ fontSize: 17, margin: 0 }}>Ficha do utilizador</h2><button style={buttonStyle} onClick={() => { setSelected(null); setHistory([]); }}>Fechar</button></div>
-          <h3>{selected.full_name}</h3><p className="muted" style={{ fontSize: 12 }}>ID: {selected.id}</p>
-          <div style={{ display: 'grid', gap: 8, fontSize: 14 }}>
-            <div><b>Telefone:</b> {selected.phone || 'Não indicado'}</div><div><b>Função na plataforma:</b> {selected.platform_role}</div>
-            <div><b>Estado:</b> {statusLabel(selected.account_status)}</div><div><b>Registado em:</b> {formatDate(selected.created_at)}</div><div><b>Última actualização:</b> {formatDate(selected.updated_at)}</div>
-          </div>
-          {selected.account_status === 'pending' && <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 16 }}>
-            <button className="primary" disabled={busy} onClick={() => handleAccountAction('approve')}>{busy ? 'A processar…' : 'Aprovar conta'}</button>
-            <button style={{ ...buttonStyle, color: '#9b2525' }} disabled={busy} onClick={() => handleAccountAction('reject')}>Rejeitar</button>
-          </div>}
-          {selected.account_status === 'approved' && selected.platform_role !== 'platform_admin' && <div style={{ marginTop: 16 }}>
-            <button style={{ ...buttonStyle, color: '#9b2525', borderColor: '#e5b8b8' }} disabled={busy} onClick={() => handleAccountAction('suspend')}>{busy ? 'A processar…' : 'Suspender conta'}</button>
-          </div>}
-          {selected.account_status === 'suspended' && selected.platform_role !== 'platform_admin' && <div style={{ marginTop: 16 }}>
-            <button className="primary" disabled={busy} onClick={() => handleAccountAction('reactivate')}>{busy ? 'A processar…' : 'Reactivar conta'}</button>
-            <p className="muted" style={{ marginTop: 8, fontSize: 12 }}>A reactivação só será aceite se o histórico confirmar uma suspensão administrativa, e não uma rejeição do registo inicial.</p>
-          </div>}
-          {selected.platform_role === 'platform_admin' && <p className="muted" style={{ marginTop: 14 }}>Conta administrativa protegida. As operações de suspensão e reactivação não estão disponíveis nesta ficha.</p>}
-          <hr style={{ border: 0, borderTop: '1px solid #e5e7eb', margin: '18px 0' }} /><h3 style={{ fontSize: 15 }}>Associações empresariais</h3>
-          {memberships.filter((m) => m.user_id === selected.id).length === 0 ? <p className="muted">Sem associações registadas.</p> : <div style={{ display: 'grid', gap: 9 }}>
-            {memberships.filter((m) => m.user_id === selected.id).map((membership) => { const company = companies.find((c) => c.id === membership.company_id); return <div key={membership.id} style={{ padding: 10, background: '#f8faf9', borderRadius: 9 }}>
-              <strong>{company?.trade_name || company?.name || 'Empresa não identificada'}</strong><small className="muted" style={{ display: 'block' }}>{membership.is_primary_manager ? 'Gestor principal' : 'Colaborador/membro'} · Associação: {membership.status}</small><small className="muted" style={{ display: 'block' }}>Empresa: {company?.status || 'Estado indisponível'}</small>
-            </div>; })}
-          </div>}
-          <hr style={{ border: 0, borderTop: '1px solid #e5e7eb', margin: '18px 0' }} /><h3 style={{ fontSize: 15 }}>Histórico administrativo</h3>
-          {history.length === 0 ? <p className="muted">Sem registos de auditoria associados ou histórico indisponível.</p> : <div style={{ display: 'grid', gap: 9 }}>{history.map((entry) => <div key={entry.id} style={{ padding: 9, background: '#f8faf9', borderRadius: 8 }}><strong>{String(entry.action || 'Operação').replaceAll('_', ' ')}</strong><small className="muted" style={{ display: 'block' }}>{formatDate(entry.created_at)}</small>{entry.reason && <small className="muted" style={{ display: 'block' }}>Motivo: {entry.reason}</small>}</div>)}</div>}
-          </section>
-        </div>}
-      </div>
-      <p className="muted" style={{ fontSize: 12, marginTop: 14 }}>Esta área administra contas da plataforma e permite consultar associações. A gestão diária de colaboradores, cargos e permissões continua no ambiente de cada empresa. A suspensão e reactivação utilizam operações administrativas próprias e não alteram as associações dos membros nas empresas.</p>
-    </section>
-  );
-}
-
-/* CENTRO ADMINISTRATIVO DE SISTEMAS */
-function Sistemas() {
-  const card = { background: '#fff', border: '1px solid #e5e7eb', borderRadius: 14, padding: 18, minWidth: 0 };
-  const areas = [
-    ['Catálogo de sistemas', 'Definir os sistemas e produtos disponibilizados às empresas.'],
-    ['Módulos e funcionalidades', 'Organizar as funcionalidades que podem ser disponibilizadas em cada sistema.'],
-    ['Acesso por empresa', 'Consultar quais empresas têm acesso a cada sistema ou módulo.'],
-    ['Versões e actualizações', 'Acompanhar versões, publicações e instalações.'],
-    ['Estado dos serviços', 'Centralizar indicadores de disponibilidade e funcionamento.']
-  ];
-  return <section>
-    <div className="heading"><div><p className="eyebrow">ADMINISTRAÇÃO DA PLATAFORMA</p><h1>Sistemas e funcionalidades</h1><p className="muted">Gestão dos sistemas disponibilizados pelo XAVISSA às empresas. Esta área não é o ambiente operacional dos clientes.</p></div></div>
-    <div style={{ ...card, marginBottom: 16 }}><strong>Âmbito administrativo</strong><p className="muted">O Super Administrador gere o catálogo, os módulos, a disponibilidade e as actualizações da plataforma. Cada empresa utiliza os sistemas autorizados no seu próprio ambiente de trabalho.</p></div>
-    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 12 }}>
-      {areas.map(([title, description]) => <div key={title} style={card}><h3 style={{ marginTop: 0 }}>{title}</h3><p className="muted">{description}</p><small className="muted">Estrutura a implementar após validação das tabelas e permissões correspondentes.</small></div>)}
-    </div>
-  </section>;
-}
-
 /* PAINEL ADMINISTRATIVO */
 
 function Shell({ session, onExit }) {
@@ -2253,10 +1935,8 @@ function Shell({ session, onExit }) {
 
           <Routes>
             <Route path="/" element={<Dashboard />} />
-            <Route path="/empresas" element={<Empresas />} />
-            <Route path="/utilizadores" element={<Utilizadores />} />
-            <Route path="/sistemas" element={<Sistemas />} />
-        {items.slice(1).filter(([t, p]) => p !== '/empresas' && p !== '/utilizadores' && p !== '/sistemas').map(([t, p]) => (
+<Route path="/empresas" element={<Empresas />} />
+        {items.slice(1).filter(([t, p]) => p !== '/empresas').map(([t, p]) => (
               <Route
                 key={p}
                 path={p}
@@ -3402,6 +3082,7 @@ function AccessControl({ session, onExit }) {
       active = false;
     };
   }, [session?.user?.id]);
+
   if (status === 'checking') {
     return (
       <div className="loading">
@@ -3412,13 +3093,13 @@ function AccessControl({ session, onExit }) {
   }
 
   if (status === 'denied') {
-    return (
-      <FounderPortal
-        session={session}
-        onExit={onExit}
-      />
-    );
-  }
+  return (
+    <FounderPortal
+      session={session}
+      onExit={onExit}
+    />
+  );
+}
 
   return (
     <Shell
