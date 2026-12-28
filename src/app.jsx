@@ -2001,6 +2001,68 @@ function Utilizadores() {
         </div>
       </div>
 
+      <style>{`
+        .user-detail-backdrop {
+          position: fixed;
+          inset: 0;
+          z-index: 1200;
+          display: flex;
+          justify-content: center;
+          align-items: center;
+          padding: 24px;
+          background: rgba(15, 23, 18, .48);
+          box-sizing: border-box;
+        }
+        .user-detail-panel {
+          width: min(760px, 100%);
+          max-height: min(88vh, 900px);
+          overflow-y: auto;
+          overscroll-behavior: contain;
+          background: #fff;
+          border: 1px solid #e5e7eb;
+          border-radius: 18px;
+          padding: 22px;
+          box-sizing: border-box;
+          overflow-wrap: anywhere;
+          box-shadow: 0 20px 60px rgba(0, 0, 0, .2);
+        }
+        .user-detail-header {
+          position: sticky;
+          top: -22px;
+          z-index: 2;
+          display: flex;
+          justify-content: space-between;
+          align-items: center;
+          gap: 12px;
+          margin: -22px -22px 18px;
+          padding: 18px 22px;
+          background: #fff;
+          border-bottom: 1px solid #e5e7eb;
+        }
+        @media (max-width: 640px) {
+          .user-detail-backdrop {
+            display: block;
+            padding: 0;
+            background: #f3f5f3;
+          }
+          .user-detail-panel {
+            width: 100%;
+            height: 100dvh;
+            max-height: 100dvh;
+            min-height: 100vh;
+            border: 0;
+            border-radius: 0;
+            padding: 18px 16px calc(24px + env(safe-area-inset-bottom));
+            box-shadow: none;
+          }
+          .user-detail-header {
+            top: -18px;
+            margin: -18px -16px 18px;
+            padding: 14px 16px;
+          }
+        }
+      `}</style>
+
       <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 16, alignItems: 'start' }}>
         <div style={cardStyle}>
           <h2 style={{ fontSize: 17, margin: '0 0 14px' }}>{tabs.find((t) => t[0] === view)?.[1] || 'Contas registadas'}</h2>
@@ -2019,8 +2081,9 @@ function Utilizadores() {
           )}
         </div>
 
-        {selected && <aside style={{ ...cardStyle, width: '100%', boxSizing: 'border-box', minWidth: 0, overflowWrap: 'anywhere' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}><h2 style={{ fontSize: 17, margin: 0 }}>Ficha do utilizador</h2><button style={buttonStyle} onClick={() => { setSelected(null); setHistory([]); }}>Fechar</button></div>
+        {selected && <div className="user-detail-backdrop" onClick={() => { setSelected(null); setHistory([]); }}>
+          <section className="user-detail-panel" role="dialog" aria-modal="true" aria-labelledby="user-detail-title" onClick={(event) => event.stopPropagation()}>
+          <div className="user-detail-header"><h2 id="user-detail-title" style={{ fontSize: 17, margin: 0 }}>Ficha do utilizador</h2><button style={buttonStyle} onClick={() => { setSelected(null); setHistory([]); }}>Fechar</button></div>
           <h3>{selected.full_name}</h3><p className="muted" style={{ fontSize: 12 }}>ID: {selected.id}</p>
           <div style={{ display: 'grid', gap: 8, fontSize: 14 }}>
             <div><b>Telefone:</b> {selected.phone || 'Não indicado'}</div><div><b>Função na plataforma:</b> {selected.platform_role}</div>
@@ -2039,7 +2102,8 @@ function Utilizadores() {
           </div>}
           <hr style={{ border: 0, borderTop: '1px solid #e5e7eb', margin: '18px 0' }} /><h3 style={{ fontSize: 15 }}>Histórico administrativo</h3>
           {history.length === 0 ? <p className="muted">Sem registos de auditoria associados ou histórico indisponível.</p> : <div style={{ display: 'grid', gap: 9 }}>{history.map((entry) => <div key={entry.id} style={{ padding: 9, background: '#f8faf9', borderRadius: 8 }}><strong>{String(entry.action || 'Operação').replaceAll('_', ' ')}</strong><small className="muted" style={{ display: 'block' }}>{formatDate(entry.created_at)}</small>{entry.reason && <small className="muted" style={{ display: 'block' }}>Motivo: {entry.reason}</small>}</div>)}</div>}
-        </aside>}
+          </section>
+        </div>}
       </div>
       <p className="muted" style={{ fontSize: 12, marginTop: 14 }}>Esta área administra contas da plataforma e permite consultar associações. A gestão diária de colaboradores, cargos e permissões continua no ambiente de cada empresa. A suspensão e reactivação de contas da plataforma exigem operações administrativas próprias; não são confundidas com a suspensão de membros de uma empresa.</p>
     </section>
