@@ -2547,9 +2547,10 @@ function Sistemas() {
   const card = {
     background: '#fff',
     border: '1px solid #e5e7eb',
-    borderRadius: 14,
-    padding: 18,
-    minWidth: 0
+    borderRadius: 16,
+    padding: 20,
+    minWidth: 0,
+    boxSizing: 'border-box'
   };
 
   const areas = [
@@ -2567,14 +2568,21 @@ function Sistemas() {
 
   const currentArea = areas.find(area => area.name === activeArea) || areas[0];
   const Status = ({ children = 'Por configurar' }) => (
-    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '5px 9px', borderRadius: 20, background: '#f3f4f6', color: '#4b5563', fontSize: 12, fontWeight: 600 }}>
-      <span style={{ width: 7, height: 7, borderRadius: '50%', background: '#9ca3af' }} />
-      {children}
+    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7, padding: '7px 11px', borderRadius: 20, background: '#f3f4f6', color: '#4b5563', fontSize: 12, fontWeight: 700, whiteSpace: 'nowrap' }}>
+      <span style={{ width: 7, height: 7, borderRadius: '50%', background: '#9ca3af' }} />{children}
     </span>
   );
 
+  const otherComponents = [
+    ['Catálogo de sistemas', 'Definição dos sistemas e produtos disponibilizados às empresas.'],
+    ['Módulos e funcionalidades', 'Organização das funcionalidades disponíveis em cada sistema.'],
+    ['Acesso por empresa', 'Consulta dos sistemas e módulos autorizados por empresa.'],
+    ['Versões e actualizações', 'Acompanhamento de versões, publicações e instalações.'],
+    ['Estado dos serviços', 'Centralização dos indicadores de disponibilidade dos serviços XAVISSA.']
+  ];
+
   return (
-    <section>
+    <section style={{ display: 'grid', gap: 20, minWidth: 0 }}>
       <div className="heading">
         <div>
           <p className="eyebrow">ADMINISTRAÇÃO DA PLATAFORMA</p>
@@ -2583,149 +2591,130 @@ function Sistemas() {
         </div>
       </div>
 
-      <button
-        type="button"
-        onClick={() => {
-          setAiAdminOpen(true);
-          setActiveArea('Visão geral');
-        }}
-        aria-expanded={aiAdminOpen}
-        aria-controls="xavissa-ai-admin-workspace"
-        style={{
-          ...card,
-          width: '100%',
-          marginBottom: 16,
-          borderLeft: '4px solid #64748b',
-          display: 'block',
-          textAlign: 'left',
-          cursor: aiAdminOpen ? 'default' : 'pointer',
-          color: 'inherit',
-          font: 'inherit',
-          transition: 'border-color .2s ease, box-shadow .2s ease',
-          boxShadow: aiAdminOpen ? 'none' : '0 2px 8px rgba(15,23,42,.04)'
-        }}
-      >
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-          <div style={{ flex: '1 1 220px' }}>
-            <p className="eyebrow" style={{ marginTop: 0 }}>CENTRAL DE INTELIGÊNCIA ARTIFICIAL</p>
-            <h2 style={{ margin: '4px 0 8px' }}>XAVISSA AI Administration</h2>
-            <p className="muted" style={{ margin: 0, maxWidth: 760 }}>Centro administrativo para gerir fornecedores, modelos, agentes, disponibilidade, segurança e monitorização da infraestrutura de IA da plataforma.</p>
+      {/* Cartão principal 1: administração de IA */}
+      <section style={{ ...card, padding: 0, overflow: 'hidden' }} aria-label="XAVISSA AI Administration">
+        <button
+          type="button"
+          onClick={() => setAiAdminOpen(value => !value)}
+          aria-expanded={aiAdminOpen}
+          aria-controls="xavissa-ai-admin-workspace"
+          style={{ width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16, padding: 22, border: 0, borderBottom: aiAdminOpen ? '1px solid #e5e7eb' : 0, background: '#fff', color: 'inherit', textAlign: 'left', cursor: 'pointer', font: 'inherit' }}
+        >
+          <div style={{ minWidth: 0 }}>
+            <p className="eyebrow" style={{ margin: '0 0 7px' }}>CENTRAL DE INTELIGÊNCIA ARTIFICIAL</p>
+            <h2 style={{ margin: '0 0 7px', fontSize: 'clamp(20px, 3vw, 27px)' }}>XAVISSA AI Administration</h2>
+            <p className="muted" style={{ margin: 0 }}>Gestão central de fornecedores, modelos, agentes, acessos, segurança e monitorização da IA.</p>
           </div>
-          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, padding: '10px 14px', borderRadius: 10, background: '#f1f5f9', color: '#334155', fontWeight: 700, whiteSpace: 'nowrap' }}>
-            {aiAdminOpen ? 'Administração aberta' : 'Abrir administração'} <span aria-hidden="true">{aiAdminOpen ? '✓' : '→'}</span>
+          <span style={{ flex: '0 0 auto', display: 'inline-flex', alignItems: 'center', gap: 8, padding: '10px 13px', borderRadius: 10, background: '#f1f5f9', color: '#334155', fontWeight: 700, fontSize: 13 }}>
+            {aiAdminOpen ? 'Fechar' : 'Abrir'} <span aria-hidden="true" style={{ fontSize: 18 }}>{aiAdminOpen ? '−' : '+'}</span>
           </span>
-        </div>
-      </button>
+        </button>
 
-      {aiAdminOpen && (
-        <div id="xavissa-ai-admin-workspace">
-          <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 12 }}>
-            <button
-              type="button"
-              onClick={() => setAiAdminOpen(false)}
-              style={{ border: '1px solid #cbd5e1', borderRadius: 9, padding: '9px 13px', background: '#fff', color: '#334155', cursor: 'pointer', fontWeight: 600 }}
-            >
-              ← Fechar administração
-            </button>
-          </div>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 12, marginBottom: 18 }}>
-        {[
-          ['Fornecedores', 'Não configurados'],
-          ['Modelos', 'Não configurados'],
-          ['Agentes registados', '0 registos encontrados'],
-          ['Monitorização', 'Não ligada']
-        ].map(([label, value]) => (
-          <div key={label} style={card}>
-            <small className="muted">{label}</small>
-            <div style={{ fontSize: 17, fontWeight: 700, marginTop: 8 }}>{value}</div>
-            <small className="muted">Estado da configuração</small>
-          </div>
-        ))}
-      </div>
+        {aiAdminOpen && (
+          <div id="xavissa-ai-admin-workspace" style={{ padding: 18, background: '#f8fafc' }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(145px, 1fr))', gap: 10, marginBottom: 16 }}>
+              {[
+                ['Fornecedores', 'Não configurados'],
+                ['Modelos', 'Não configurados'],
+                ['Agentes registados', '0 registos encontrados'],
+                ['Monitorização', 'Não ligada']
+              ].map(([label, value]) => (
+                <div key={label} style={{ ...card, padding: 14, borderRadius: 12 }}>
+                  <small className="muted">{label}</small>
+                  <div style={{ fontSize: 15, fontWeight: 700, margin: '7px 0' }}>{value}</div>
+                  <small className="muted">Estado da configuração</small>
+                </div>
+              ))}
+            </div>
 
-      <div style={card}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12, flexWrap: 'wrap', marginBottom: 16 }}>
-          <div>
-            <p className="eyebrow" style={{ marginTop: 0 }}>XAVISSA AI ADMINISTRATION</p>
-            <h2 style={{ margin: '4px 0 6px' }}>{currentArea.name}</h2>
-            <p className="muted" style={{ margin: 0 }}>{currentArea.description}</p>
-          </div>
-          <Status>Por implementar</Status>
-        </div>
+            {/* Navegação e conteúdo pertencem ao mesmo espaço administrativo */}
+            <div style={{ display: 'grid', gridTemplateColumns: 'minmax(190px, 240px) minmax(0, 1fr)', gap: 16, alignItems: 'start' }} className="xavissa-ai-admin-layout">
+              <nav aria-label="Navegação XAVISSA AI" style={{ display: 'grid', gap: 7, minWidth: 0 }}>
+                {areas.map(area => {
+                  const Icon = area.icon;
+                  const selected = activeArea === area.name;
+                  return (
+                    <button
+                      key={area.name}
+                      type="button"
+                      onClick={() => setActiveArea(area.name)}
+                      aria-pressed={selected}
+                      style={{ display: 'flex', alignItems: 'center', gap: 10, width: '100%', minWidth: 0, minHeight: 46, padding: '11px 12px', borderRadius: 10, border: selected ? '1px solid #334155' : '1px solid #e5e7eb', background: selected ? '#eaf0f6' : '#fff', color: '#172033', cursor: 'pointer', textAlign: 'left', font: 'inherit', fontSize: 13, fontWeight: selected ? 700 : 500, boxSizing: 'border-box' }}
+                    >
+                      <Icon size={18} style={{ flex: '0 0 auto' }} />
+                      <span>{area.name}</span>
+                    </button>
+                  );
+                })}
+              </nav>
 
-        {activeArea === 'Visão geral' ? (
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 12 }}>
-            <div style={{ padding: 14, border: '1px solid #e5e7eb', borderRadius: 10 }}>
-              <strong>Infraestrutura central</strong>
-              <p className="muted" style={{ marginBottom: 0 }}>A ligação a fornecedores e modelos ainda não foi configurada.</p>
+              <div style={{ ...card, minHeight: 300, borderRadius: 12 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12, flexWrap: 'wrap', marginBottom: 18 }}>
+                  <div style={{ minWidth: 0 }}>
+                    <p className="eyebrow" style={{ margin: '0 0 6px' }}>XAVISSA AI ADMINISTRATION</p>
+                    <h2 style={{ margin: '0 0 6px', fontSize: 'clamp(21px, 3vw, 28px)' }}>{currentArea.name}</h2>
+                    <p className="muted" style={{ margin: 0 }}>{currentArea.description}</p>
+                  </div>
+                  <Status>Por implementar</Status>
+                </div>
+
+                {activeArea === 'Visão geral' ? (
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: 12 }}>
+                    <div style={{ padding: 15, border: '1px solid #e5e7eb', borderRadius: 10 }}>
+                      <strong>Infraestrutura central</strong>
+                      <p className="muted" style={{ marginBottom: 0 }}>A ligação a fornecedores e modelos ainda não foi configurada.</p>
+                    </div>
+                    <div style={{ padding: 15, border: '1px solid #e5e7eb', borderRadius: 10 }}>
+                      <strong>Agentes por empresa</strong>
+                      <p className="muted" style={{ marginBottom: 0 }}>A tabela `agents` existe. A consulta de auditoria não encontrou registos.</p>
+                    </div>
+                    <div style={{ padding: 15, border: '1px solid #e5e7eb', borderRadius: 10 }}>
+                      <strong>Segurança</strong>
+                      <p className="muted" style={{ marginBottom: 0 }}>A administração está sujeita ao controlo de acesso do painel.</p>
+                    </div>
+                  </div>
+                ) : (
+                  <div style={{ padding: 16, border: '1px dashed #cbd5e1', borderRadius: 10, background: '#f8fafc' }}>
+                    <strong>{currentArea.name}: área preparada</strong>
+                    <p className="muted" style={{ margin: '7px 0 0' }}>A estrutura visual está criada. As operações serão ligadas depois de validarmos as tabelas, políticas RLS, funções e permissões necessárias no Supabase.</p>
+                  </div>
+                )}
+
+                <div className="notice" style={{ marginTop: 16 }}>
+                  <strong>Protecção e integridade:</strong> esta versão é apenas a estrutura de interface. Ainda não grava configurações, não activa agentes, não altera dados das empresas e não apresenta consumo ou custos fictícios.
+                </div>
+              </div>
             </div>
-            <div style={{ padding: 14, border: '1px solid #e5e7eb', borderRadius: 10 }}>
-              <strong>Agentes por empresa</strong>
-              <p className="muted" style={{ marginBottom: 0 }}>A tabela `agents` existe. A consulta anterior não encontrou registos.</p>
-            </div>
-            <div style={{ padding: 14, border: '1px solid #e5e7eb', borderRadius: 10 }}>
-              <strong>Segurança</strong>
-              <p className="muted" style={{ marginBottom: 0 }}>A administração mantém-se protegida pelo controlo de acesso do painel.</p>
-            </div>
-          </div>
-        ) : (
-          <div style={{ padding: 16, border: '1px dashed #cbd5e1', borderRadius: 10, background: '#f8fafc' }}>
-            <strong>{currentArea.name}: área preparada</strong>
-            <p className="muted" style={{ margin: '7px 0 0' }}>A estrutura visual está criada. As operações serão ligadas depois de validarmos as tabelas, políticas RLS, funções e permissões necessárias no Supabase.</p>
           </div>
         )}
+      </section>
 
-        <div className="notice" style={{ marginTop: 16 }}>
-          <strong>Protecção e integridade:</strong> esta versão é apenas a estrutura de interface. Ainda não grava configurações, não activa agentes, não altera dados das empresas e não apresenta consumo ou custos fictícios.
-        </div>
-      </div>
-
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 240px))', gap: 8, marginBottom: 16 }}>
-        {areas.map(area => {
-          const Icon = area.icon;
-          const selected = activeArea === area.name;
-          return (
-            <button
-              key={area.name}
-              type="button"
-              onClick={() => setActiveArea(area.name)}
-              aria-pressed={selected}
-              style={{ display: 'flex', alignItems: 'center', gap: 10, textAlign: 'left', padding: '12px 14px', borderRadius: 10, border: selected ? '1px solid #334155' : '1px solid #e5e7eb', background: selected ? '#f1f5f9' : '#fff', color: '#111827', cursor: 'pointer', minHeight: 48 }}
-            >
-              <Icon size={18} />
-              <span style={{ fontWeight: selected ? 700 : 500, fontSize: 13 }}>{area.name}</span>
-            </button>
-          );
-        })}
-      </div>
-
-
-
-        </div>
-      )}
-
-      <div style={{ ...card, marginTop: 16 }}>
-        <div style={{ marginBottom: 14 }}>
-          <p className="eyebrow" style={{ marginTop: 0 }}>GESTÃO GERAL DA PLATAFORMA</p>
-          <h2 style={{ margin: '4px 0 6px' }}>Outros componentes do módulo Sistemas</h2>
-          <p className="muted" style={{ margin: 0 }}>Área principal para administrar o catálogo de sistemas, módulos, acessos, versões e disponibilidade dos serviços XAVISSA.</p>
+      {/* Cartão principal 2: restantes componentes do módulo Sistemas */}
+      <section style={{ ...card, padding: 22 }} aria-label="Outros componentes do módulo Sistemas">
+        <div style={{ marginBottom: 16 }}>
+          <p className="eyebrow" style={{ margin: '0 0 7px' }}>GESTÃO GERAL DA PLATAFORMA</p>
+          <h2 style={{ margin: '0 0 7px', fontSize: 'clamp(20px, 3vw, 26px)' }}>Outros componentes do módulo Sistemas</h2>
+          <p className="muted" style={{ margin: 0 }}>Gestão do catálogo de sistemas, módulos, acessos, versões e disponibilidade dos serviços XAVISSA.</p>
         </div>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: 12 }}>
-          {[
-            ['Catálogo de sistemas', 'Definição dos sistemas e produtos disponibilizados às empresas.'],
-            ['Módulos e funcionalidades', 'Organização das funcionalidades disponíveis em cada sistema.'],
-            ['Acesso por empresa', 'Consulta dos sistemas e módulos autorizados por empresa.'],
-            ['Versões e actualizações', 'Acompanhamento de versões, publicações e instalações.'],
-            ['Estado dos serviços', 'Centralização dos indicadores de disponibilidade dos serviços.']
-          ].map(([title, description]) => (
-            <div key={title} style={{ padding: 13, border: '1px solid #e5e7eb', borderRadius: 10 }}>
+          {otherComponents.map(([title, description]) => (
+            <article key={title} style={{ padding: 15, border: '1px solid #e5e7eb', borderRadius: 12, background: '#fff', minWidth: 0 }}>
               <strong>{title}</strong>
-              <p className="muted" style={{ marginBottom: 0 }}>{description}</p>
+              <p className="muted" style={{ margin: '8px 0' }}>{description}</p>
               <small className="muted">A validar e implementar</small>
-            </div>
+            </article>
           ))}
         </div>
-      </div>
+      </section>
+      <style>{`
+        @media (max-width: 760px) {
+          .xavissa-ai-admin-layout { grid-template-columns: minmax(0, 1fr) !important; }
+          .xavissa-ai-admin-layout nav { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+        }
+        @media (max-width: 420px) {
+          .xavissa-ai-admin-layout nav { grid-template-columns: minmax(0, 1fr) !important; }
+        }
+      `}</style>
     </section>
   );
 }
