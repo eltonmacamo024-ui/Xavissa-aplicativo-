@@ -2699,8 +2699,15 @@ function Sistemas() {
         </div>
       </div>
 
+        </div>
+      )}
+
       <div style={{ ...card, marginTop: 16 }}>
-        <h3 style={{ marginTop: 0 }}>Outros componentes do módulo Sistemas</h3>
+        <div style={{ marginBottom: 14 }}>
+          <p className="eyebrow" style={{ marginTop: 0 }}>GESTÃO GERAL DA PLATAFORMA</p>
+          <h2 style={{ margin: '4px 0 6px' }}>Outros componentes do módulo Sistemas</h2>
+          <p className="muted" style={{ margin: 0 }}>Área principal para administrar o catálogo de sistemas, módulos, acessos, versões e disponibilidade dos serviços XAVISSA.</p>
+        </div>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: 12 }}>
           {[
             ['Catálogo de sistemas', 'Definição dos sistemas e produtos disponibilizados às empresas.'],
@@ -2716,9 +2723,7 @@ function Sistemas() {
             </div>
           ))}
         </div>
-          </div>
-        </div>
-      )}
+      </div>
     </section>
   );
 }
