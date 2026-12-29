@@ -2643,25 +2643,6 @@ function Sistemas() {
         ))}
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 240px))', gap: 8, marginBottom: 16 }}>
-        {areas.map(area => {
-          const Icon = area.icon;
-          const selected = activeArea === area.name;
-          return (
-            <button
-              key={area.name}
-              type="button"
-              onClick={() => setActiveArea(area.name)}
-              aria-pressed={selected}
-              style={{ display: 'flex', alignItems: 'center', gap: 10, textAlign: 'left', padding: '12px 14px', borderRadius: 10, border: selected ? '1px solid #334155' : '1px solid #e5e7eb', background: selected ? '#f1f5f9' : '#fff', color: '#111827', cursor: 'pointer', minHeight: 48 }}
-            >
-              <Icon size={18} />
-              <span style={{ fontWeight: selected ? 700 : 500, fontSize: 13 }}>{area.name}</span>
-            </button>
-          );
-        })}
-      </div>
-
       <div style={card}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12, flexWrap: 'wrap', marginBottom: 16 }}>
           <div>
@@ -2698,6 +2679,27 @@ function Sistemas() {
           <strong>Protecção e integridade:</strong> esta versão é apenas a estrutura de interface. Ainda não grava configurações, não activa agentes, não altera dados das empresas e não apresenta consumo ou custos fictícios.
         </div>
       </div>
+
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 240px))', gap: 8, marginBottom: 16 }}>
+        {areas.map(area => {
+          const Icon = area.icon;
+          const selected = activeArea === area.name;
+          return (
+            <button
+              key={area.name}
+              type="button"
+              onClick={() => setActiveArea(area.name)}
+              aria-pressed={selected}
+              style={{ display: 'flex', alignItems: 'center', gap: 10, textAlign: 'left', padding: '12px 14px', borderRadius: 10, border: selected ? '1px solid #334155' : '1px solid #e5e7eb', background: selected ? '#f1f5f9' : '#fff', color: '#111827', cursor: 'pointer', minHeight: 48 }}
+            >
+              <Icon size={18} />
+              <span style={{ fontWeight: selected ? 700 : 500, fontSize: 13 }}>{area.name}</span>
+            </button>
+          );
+        })}
+      </div>
+
+
 
         </div>
       )}
