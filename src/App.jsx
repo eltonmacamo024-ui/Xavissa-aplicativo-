@@ -2725,6 +2725,30 @@ function Sistemas() {
 
 function Shell({ session, onExit }) {
   const [open, setOpen] = useState(false);
+  const [tokenCopyStatus, setTokenCopyStatus] = useState('');
+
+  async function copyAccessToken() {
+    try {
+      if (!supabase) throw new Error('Supabase não está configurado.');
+
+      const { data, error } = await supabase.auth.getSession();
+      if (error) throw error;
+
+      const accessToken = data?.session?.access_token;
+      if (!accessToken) {
+        throw new Error('Não existe uma sessão autenticada activa.');
+      }
+
+      if (!navigator.clipboard?.writeText) {
+        throw new Error('Este navegador não permite copiar automaticamente.');
+      }
+
+      await navigator.clipboard.writeText(accessToken);
+      setTokenCopyStatus('Access Token copiado. Não o partilhe com ninguém.');
+    } catch (error) {
+      setTokenCopyStatus(error?.message || 'Não foi possível copiar o token.');
+    }
+  }
 
   const nav = useNavigate();
   const location = useLocation();
@@ -2766,6 +2790,23 @@ function Shell({ session, onExit }) {
             <ShieldCheck size={16} />
             Área administrativa
           </span>
+
+          <button className="nav" onClick={copyAccessToken}>
+            <ShieldCheck size={17} />
+            Copiar Access Token (teste)
+          </button>
+
+          {tokenCopyStatus && (
+            <small role="status" aria-live="polite" style={{
+              display: 'block',
+              padding: '6px 10px',
+              color: tokenCopyStatus.startsWith('Access Token copiado') ? '#367343' : '#a43d38',
+              fontSize: '10px',
+              overflowWrap: 'anywhere'
+            }}>
+              {tokenCopyStatus}
+            </small>
+          )}
 
           <button className="nav" onClick={onExit}>
             <LogOut size={17} />
