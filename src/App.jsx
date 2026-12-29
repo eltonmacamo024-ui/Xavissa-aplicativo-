@@ -2668,31 +2668,31 @@ function Sistemas() {
   };
 
   return (
-    <section style={{ display: 'grid', gap: 18, minWidth: 0, padding: 16, borderRadius: 20, background: '#050d1b', color: '#f8fafc' }}>
-      <header style={{ padding: '4px 2px 2px' }}>
-        <p style={{ margin: '0 0 6px', color: '#86efac', fontSize: 11, fontWeight: 800, letterSpacing: 1.5 }}>CENTRO DE CONTROLO DA PLATAFORMA</p>
-        <h1 style={{ margin: '0 0 6px', color: '#fff', fontSize: 'clamp(24px, 4vw, 31px)' }}>Sistemas</h1>
-        <p style={{ margin: 0, color: '#cbd5e1' }}>Indicadores, inteligência administrativa e gestão dos produtos XAVISSA.</p>
+    <section style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 18, minWidth: 0, width: '100%', boxSizing: 'border-box', padding: 'clamp(12px, 3vw, 22px)', borderRadius: 22, background: 'radial-gradient(circle at 8% 0%, rgba(34,197,94,0.10), transparent 28%), radial-gradient(circle at 100% 20%, rgba(245,158,11,0.09), transparent 30%), linear-gradient(145deg, #071426 0%, #0b1930 55%, #07111f 100%)', color: '#f8fafc', border: '1px solid #26364a', overflow: 'hidden' }}>
+      <header style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', alignItems: 'start', justifyItems: 'start', gap: 8, width: '100%', minWidth: 0, boxSizing: 'border-box', padding: '18px clamp(14px, 3vw, 24px)', margin: 0, borderRadius: 16, background: 'linear-gradient(110deg, #10243a 0%, #0c1b30 70%, #10251f 100%)', border: '1px solid #31465c', borderLeft: '4px solid #22c55e' }}>
+        <p style={{ display: 'block', width: '100%', margin: 0, color: '#86efac', fontSize: 11, lineHeight: 1.4, fontWeight: 800, letterSpacing: 1.7 }}>CENTRO DE CONTROLO DA PLATAFORMA</p>
+        <h1 style={{ display: 'block', width: '100%', margin: 0, color: '#fff', fontSize: 'clamp(25px, 5vw, 34px)', lineHeight: 1.15, fontWeight: 800, overflowWrap: 'anywhere' }}>Sistemas</h1>
+        <p style={{ display: 'block', width: '100%', maxWidth: 620, margin: 0, color: '#cbd5e1', fontSize: 14, lineHeight: 1.55 }}>Gestão central dos produtos, plataformas e inteligência administrativa da XAVISSA.</p>
       </header>
 
       {screen.type === 'home' ? (
         <>
           <section style={{ ...cardBase, border: '1px solid #64748b', background: '#0b1930' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, alignItems: 'center', flexWrap: 'wrap', marginBottom: 14 }}>
-              <div><p style={{ margin: '0 0 5px', color: '#86efac', fontWeight: 800, fontSize: 11, letterSpacing: 1.2 }}>INDICADORES GERAIS</p><h2 style={{ margin: 0, color: '#fff', fontSize: 20 }}>Painel de indicadores</h2></div>
-              <StatusIndicator text="Indicadores locais de configuração" />
+            <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 9, alignItems: 'start', marginBottom: 15 }}>
+              <div><p style={{ margin: '0 0 5px', color: '#86efac', fontWeight: 800, fontSize: 11, letterSpacing: 1.4 }}>VISÃO GERAL</p><h2 style={{ margin: 0, color: '#fff', fontSize: 21, lineHeight: 1.2 }}>Painel de indicadores</h2><p style={{ margin: '6px 0 0', color: '#aebed0', fontSize: 13, lineHeight: 1.45 }}>Acompanhe os principais elementos da inteligência e dos sistemas.</p></div>
+              <div style={{ justifySelf: 'start' }}><StatusIndicator text="Dados locais de configuração" /></div>
             </div>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(135px, 1fr))', gap: 10 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 10 }}>
               {[
                 { label: 'Agentes registados', value: agents.length, note: `${customAgentCount} personalizados`, color: '#22c55e', target: { type: 'ai', focus: 'agents' } },
                 { label: 'Agentes ativos', value: activeAgentCount, note: 'Estado guardado localmente', color: '#22c55e', target: { type: 'ai', focus: 'agents' } },
                 { label: 'Produtos no catálogo', value: products.length, note: 'Catálogo demonstrativo', color: '#f59e0b', target: { type: 'systems', focus: 'catalog' } },
                 { label: 'Associações agente-produto', value: associationCount, note: 'Seleções locais', color: '#f59e0b', target: { type: 'ai', focus: 'associations' } }
-              ].map(metric => <button key={metric.label} type="button" onClick={() => go(metric.target)} style={{ border: `1px solid ${metric.color}`, borderRadius: 12, background: '#101f35', padding: 13, color: '#fff', textAlign: 'left', cursor: 'pointer' }}>
-                <span style={{ color: '#cbd5e1', fontSize: 12 }}>{metric.label}</span><strong style={{ display: 'block', fontSize: 27, margin: '5px 0', color: metric.color }}>{metric.value}</strong><small style={{ color: '#cbd5e1' }}>{metric.note}</small>
+              ].map(metric => <button key={metric.label} type="button" onClick={() => go(metric.target)} style={{ border: `1px solid ${metric.color}`, borderRadius: 12, background: 'linear-gradient(145deg, #14263d, #0e1d31)', padding: '12px 11px', minWidth: 0, color: '#fff', textAlign: 'left', cursor: 'pointer', boxSizing: 'border-box' }}>
+                <span style={{ color: '#cbd5e1', fontSize: 12, lineHeight: 1.35, display: 'block' }}>{metric.label}</span><strong style={{ display: 'block', fontSize: 'clamp(23px, 5vw, 29px)', lineHeight: 1.1, margin: '7px 0', color: metric.color }}>{metric.value}</strong><small style={{ color: '#cbd5e1' }}>{metric.note}</small>
               </button>)}
             </div>
-            <p style={{ color: '#94a3b8', fontSize: 11, margin: '12px 0 0' }}>Os indicadores refletem os rascunhos e o catálogo de demonstração desta versão. Não representam dados sincronizados do servidor.</p>
+            <p style={{ color: '#9aacc0', fontSize: 11, lineHeight: 1.5, margin: '12px 0 0' }}>Os indicadores refletem os rascunhos e o catálogo de demonstração desta versão. Não representam dados sincronizados do servidor.</p>
           </section>
 
           <button type="button" onClick={() => go({ type: 'ai' })} style={{ ...cardBase, border: greenBorder, textAlign: 'left', cursor: 'pointer', padding: 20 }}>
