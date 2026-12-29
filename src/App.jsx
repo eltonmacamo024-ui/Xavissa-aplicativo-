@@ -2541,7 +2541,7 @@ function AdministracaoPrincipal() {
 }
 /* CENTRO ADMINISTRATIVO DE SISTEMAS */
 function Sistemas() {
-  const [activeArea, setActiveArea] = useState('Visão geral');
+  const [activeArea, setActiveArea] = useState(null);
   const [aiAdminOpen, setAiAdminOpen] = useState(false);
 
   const card = {
@@ -2627,63 +2627,72 @@ function Sistemas() {
               ))}
             </div>
 
-            {/* Navegação e conteúdo pertencem ao mesmo espaço administrativo */}
-            <div style={{ display: 'grid', gridTemplateColumns: 'minmax(190px, 240px) minmax(0, 1fr)', gap: 16, alignItems: 'start' }} className="xavissa-ai-admin-layout">
-              <nav aria-label="Navegação XAVISSA AI" style={{ display: 'grid', gap: 7, minWidth: 0 }}>
-                {areas.map(area => {
-                  const Icon = area.icon;
-                  const selected = activeArea === area.name;
-                  return (
+            {/* Cada funcionalidade abre o seu próprio painel dentro do respectivo botão */}
+            <div style={{ display: 'grid', gap: 10, minWidth: 0 }} className="xavissa-ai-accordion">
+              {areas.map(area => {
+                const Icon = area.icon;
+                const expanded = activeArea === area.name;
+                const panelId = `xavissa-ai-area-${areas.indexOf(area)}`;
+                return (
+                  <section
+                    key={area.name}
+                    style={{ border: expanded ? '1px solid #334155' : '1px solid #e5e7eb', borderRadius: 13, background: '#fff', overflow: 'hidden', minWidth: 0 }}
+                  >
                     <button
-                      key={area.name}
                       type="button"
-                      onClick={() => setActiveArea(area.name)}
-                      aria-pressed={selected}
-                      style={{ display: 'flex', alignItems: 'center', gap: 10, width: '100%', minWidth: 0, minHeight: 46, padding: '11px 12px', borderRadius: 10, border: selected ? '1px solid #334155' : '1px solid #e5e7eb', background: selected ? '#eaf0f6' : '#fff', color: '#172033', cursor: 'pointer', textAlign: 'left', font: 'inherit', fontSize: 13, fontWeight: selected ? 700 : 500, boxSizing: 'border-box' }}
+                      onClick={() => setActiveArea(expanded ? null : area.name)}
+                      aria-expanded={expanded}
+                      aria-controls={panelId}
+                      style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, width: '100%', minHeight: 58, padding: '14px 16px', border: 0, background: expanded ? '#eaf0f6' : '#fff', color: '#172033', cursor: 'pointer', textAlign: 'left', font: 'inherit', boxSizing: 'border-box' }}
                     >
-                      <Icon size={18} style={{ flex: '0 0 auto' }} />
-                      <span>{area.name}</span>
+                      <span style={{ display: 'flex', alignItems: 'center', gap: 11, minWidth: 0 }}>
+                        <Icon size={20} style={{ flex: '0 0 auto' }} />
+                        <strong style={{ fontSize: 15, fontWeight: expanded ? 700 : 600 }}>{area.name}</strong>
+                      </span>
+                      <span aria-hidden="true" style={{ flex: '0 0 auto', fontSize: 22, lineHeight: 1, color: '#64748b' }}>{expanded ? '−' : '+'}</span>
                     </button>
-                  );
-                })}
-              </nav>
 
-              <div style={{ ...card, minHeight: 300, borderRadius: 12 }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12, flexWrap: 'wrap', marginBottom: 18 }}>
-                  <div style={{ minWidth: 0 }}>
-                    <p className="eyebrow" style={{ margin: '0 0 6px' }}>XAVISSA AI ADMINISTRATION</p>
-                    <h2 style={{ margin: '0 0 6px', fontSize: 'clamp(21px, 3vw, 28px)' }}>{currentArea.name}</h2>
-                    <p className="muted" style={{ margin: 0 }}>{currentArea.description}</p>
-                  </div>
-                  <Status>Por implementar</Status>
-                </div>
+                    {expanded && (
+                      <div id={panelId} style={{ padding: '18px 18px 20px', borderTop: '1px solid #e5e7eb', background: '#fff', minWidth: 0 }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12, flexWrap: 'wrap', marginBottom: 16 }}>
+                          <div style={{ minWidth: 0 }}>
+                            <p className="eyebrow" style={{ margin: '0 0 6px' }}>XAVISSA AI ADMINISTRATION</p>
+                            <h3 style={{ margin: '0 0 6px', fontSize: 'clamp(19px, 3vw, 25px)' }}>{area.name}</h3>
+                            <p className="muted" style={{ margin: 0 }}>{area.description}</p>
+                          </div>
+                          <Status>Por implementar</Status>
+                        </div>
 
-                {activeArea === 'Visão geral' ? (
-                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: 12 }}>
-                    <div style={{ padding: 15, border: '1px solid #e5e7eb', borderRadius: 10 }}>
-                      <strong>Infraestrutura central</strong>
-                      <p className="muted" style={{ marginBottom: 0 }}>A ligação a fornecedores e modelos ainda não foi configurada.</p>
-                    </div>
-                    <div style={{ padding: 15, border: '1px solid #e5e7eb', borderRadius: 10 }}>
-                      <strong>Agentes por empresa</strong>
-                      <p className="muted" style={{ marginBottom: 0 }}>A tabela `agents` existe. A consulta de auditoria não encontrou registos.</p>
-                    </div>
-                    <div style={{ padding: 15, border: '1px solid #e5e7eb', borderRadius: 10 }}>
-                      <strong>Segurança</strong>
-                      <p className="muted" style={{ marginBottom: 0 }}>A administração está sujeita ao controlo de acesso do painel.</p>
-                    </div>
-                  </div>
-                ) : (
-                  <div style={{ padding: 16, border: '1px dashed #cbd5e1', borderRadius: 10, background: '#f8fafc' }}>
-                    <strong>{currentArea.name}: área preparada</strong>
-                    <p className="muted" style={{ margin: '7px 0 0' }}>A estrutura visual está criada. As operações serão ligadas depois de validarmos as tabelas, políticas RLS, funções e permissões necessárias no Supabase.</p>
-                  </div>
-                )}
+                        {area.name === 'Visão geral' ? (
+                          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: 12 }}>
+                            <div style={{ padding: 15, border: '1px solid #e5e7eb', borderRadius: 10 }}>
+                              <strong>Infraestrutura central</strong>
+                              <p className="muted" style={{ marginBottom: 0 }}>A ligação a fornecedores e modelos ainda não foi configurada.</p>
+                            </div>
+                            <div style={{ padding: 15, border: '1px solid #e5e7eb', borderRadius: 10 }}>
+                              <strong>Agentes por empresa</strong>
+                              <p className="muted" style={{ marginBottom: 0 }}>A tabela `agents` existe. A consulta de auditoria não encontrou registos.</p>
+                            </div>
+                            <div style={{ padding: 15, border: '1px solid #e5e7eb', borderRadius: 10 }}>
+                              <strong>Segurança</strong>
+                              <p className="muted" style={{ marginBottom: 0 }}>A administração está sujeita ao controlo de acesso do painel.</p>
+                            </div>
+                          </div>
+                        ) : (
+                          <div style={{ padding: 16, border: '1px dashed #cbd5e1', borderRadius: 10, background: '#f8fafc' }}>
+                            <strong>{area.name}: área preparada</strong>
+                            <p className="muted" style={{ margin: '7px 0 0' }}>Esta área será ligada às operações correspondentes depois de validarmos as tabelas, políticas RLS, funções e permissões necessárias no Supabase.</p>
+                          </div>
+                        )}
 
-                <div className="notice" style={{ marginTop: 16 }}>
-                  <strong>Protecção e integridade:</strong> esta versão é apenas a estrutura de interface. Ainda não grava configurações, não activa agentes, não altera dados das empresas e não apresenta consumo ou custos fictícios.
-                </div>
-              </div>
+                        <div className="notice" style={{ marginTop: 16 }}>
+                          <strong>Protecção e integridade:</strong> esta versão é apenas a estrutura de interface. Ainda não grava configurações, não activa agentes, não altera dados das empresas e não apresenta consumo ou custos fictícios.
+                        </div>
+                      </div>
+                    )}
+                  </section>
+                );
+              })}
             </div>
           </div>
         )}
@@ -2707,13 +2716,6 @@ function Sistemas() {
         </div>
       </section>
       <style>{`
-        @media (max-width: 760px) {
-          .xavissa-ai-admin-layout { grid-template-columns: minmax(0, 1fr) !important; }
-          .xavissa-ai-admin-layout nav { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
-        }
-        @media (max-width: 420px) {
-          .xavissa-ai-admin-layout nav { grid-template-columns: minmax(0, 1fr) !important; }
-        }
       `}</style>
     </section>
   );
