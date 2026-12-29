@@ -2542,6 +2542,7 @@ function AdministracaoPrincipal() {
 /* CENTRO ADMINISTRATIVO DE SISTEMAS */
 function Sistemas() {
   const [activeArea, setActiveArea] = useState('Visão geral');
+  const [aiAdminOpen, setAiAdminOpen] = useState(false);
 
   const card = {
     background: '#fff',
@@ -2582,18 +2583,52 @@ function Sistemas() {
         </div>
       </div>
 
-      <div style={{ ...card, marginBottom: 16, borderLeft: '4px solid #64748b' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12, flexWrap: 'wrap' }}>
-          <div>
+      <button
+        type="button"
+        onClick={() => {
+          setAiAdminOpen(true);
+          setActiveArea('Visão geral');
+        }}
+        aria-expanded={aiAdminOpen}
+        aria-controls="xavissa-ai-admin-workspace"
+        style={{
+          ...card,
+          width: '100%',
+          marginBottom: 16,
+          borderLeft: '4px solid #64748b',
+          display: 'block',
+          textAlign: 'left',
+          cursor: aiAdminOpen ? 'default' : 'pointer',
+          color: 'inherit',
+          font: 'inherit',
+          transition: 'border-color .2s ease, box-shadow .2s ease',
+          boxShadow: aiAdminOpen ? 'none' : '0 2px 8px rgba(15,23,42,.04)'
+        }}
+      >
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+          <div style={{ flex: '1 1 220px' }}>
             <p className="eyebrow" style={{ marginTop: 0 }}>CENTRAL DE INTELIGÊNCIA ARTIFICIAL</p>
             <h2 style={{ margin: '4px 0 8px' }}>XAVISSA AI Administration</h2>
             <p className="muted" style={{ margin: 0, maxWidth: 760 }}>Centro administrativo para gerir fornecedores, modelos, agentes, disponibilidade, segurança e monitorização da infraestrutura de IA da plataforma.</p>
           </div>
-          <Status>Estrutura em implementação</Status>
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, padding: '10px 14px', borderRadius: 10, background: '#f1f5f9', color: '#334155', fontWeight: 700, whiteSpace: 'nowrap' }}>
+            {aiAdminOpen ? 'Administração aberta' : 'Abrir administração'} <span aria-hidden="true">{aiAdminOpen ? '✓' : '→'}</span>
+          </span>
         </div>
-      </div>
+      </button>
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 12, marginBottom: 18 }}>
+      {aiAdminOpen && (
+        <div id="xavissa-ai-admin-workspace">
+          <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 12 }}>
+            <button
+              type="button"
+              onClick={() => setAiAdminOpen(false)}
+              style={{ border: '1px solid #cbd5e1', borderRadius: 9, padding: '9px 13px', background: '#fff', color: '#334155', cursor: 'pointer', fontWeight: 600 }}
+            >
+              ← Fechar administração
+            </button>
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 12, marginBottom: 18 }}>
         {[
           ['Fornecedores', 'Não configurados'],
           ['Modelos', 'Não configurados'],
@@ -2681,7 +2716,9 @@ function Sistemas() {
             </div>
           ))}
         </div>
-      </div>
+          </div>
+        </div>
+      )}
     </section>
   );
 }
