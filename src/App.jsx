@@ -2549,14 +2549,38 @@ function AdministracaoPrincipal() {
 /* CENTRO ADMINISTRATIVO DE SISTEMAS */
 function Sistemas() {
   const defaultAgents = [
-    { id: 'vendedor', name: 'Vendedor IA', subtitle: 'Catálogo e vendas', description: 'Atende potenciais clientes, apresenta os sistemas XAVISSA, explica funcionalidades e planos e apoia o processo comercial.', instructions: 'Representa comercialmente os produtos XAVISSA com rigor e transparência.', model: '', products: [], active: false, system: true },
-    { id: 'promotor', name: 'Promotor IA', subtitle: 'Marketing e campanhas', description: 'Planeia campanhas, prepara conteúdos promocionais e organiza a comunicação dos produtos e plataformas XAVISSA.', instructions: 'Cria comunicação comercial clara, adequada ao público e aos canais selecionados.', model: '', products: [], active: false, system: true },
-    { id: 'imagens', name: 'Gerador de Imagens', subtitle: 'Conteúdos visuais', description: 'Prepara imagens institucionais, publicitárias, banners e materiais visuais para os produtos XAVISSA.', instructions: 'Cria briefings visuais alinhados com a identidade da marca e os produtos XAVISSA.', model: '', products: [], active: false, system: true },
-    { id: 'assistente', name: 'Assistente IA', subtitle: 'Gestão e operações', description: 'Apoia a administração da plataforma com análise de informação, relatórios, indicadores e acompanhamento operacional.', instructions: 'Apoia a gestão com análises fundamentadas e respeita as permissões de acesso.', model: '', products: [], active: false, system: true }
+    { id: 'vendedor', name: 'Vendedor IA', subtitle: 'Catálogo e vendas', description: 'Atende potenciais clientes e apresenta os sistemas XAVISSA.', instructions: 'Representa comercialmente os produtos XAVISSA com rigor e transparência.', model: '', products: [], active: false, system: true },
+    { id: 'promotor', name: 'Promotor IA', subtitle: 'Marketing e campanhas', description: 'Planeia campanhas e prepara conteúdos promocionais.', instructions: 'Cria comunicação comercial clara, adequada ao público e aos canais selecionados.', model: '', products: [], active: false, system: true },
+    { id: 'imagens', name: 'Gerador de Imagens', subtitle: 'Conteúdos visuais', description: 'Prepara imagens institucionais, publicitárias e banners.', instructions: 'Cria briefings visuais alinhados com a identidade XAVISSA.', model: '', products: [], active: false, system: true },
+    { id: 'assistente', name: 'Assistente IA', subtitle: 'Gestão e operações', description: 'Apoia a administração com análises, relatórios e acompanhamento operacional.', instructions: 'Apoia a gestão com análises fundamentadas e respeita as permissões de acesso.', model: '', products: [], active: false, system: true }
+  ];
+  const products = [
+    { id: 'xavissa-erp', name: 'XAVISSA ERP', description: 'Gestão integrada de operações empresariais.' },
+    { id: 'xavissa-pos', name: 'XAVISSA POS', description: 'Ponto de venda e gestão comercial.' },
+    { id: 'xavissa-stock', name: 'XAVISSA Stock', description: 'Controlo de inventário e armazém.' },
+    { id: 'xavissa-rh', name: 'XAVISSA RH', description: 'Gestão de recursos humanos.' },
+    { id: 'xavissa-crm', name: 'XAVISSA CRM', description: 'Gestão de clientes e relacionamento comercial.' }
+  ];
+  const aiFeatures = [
+    { id: 'providers', name: 'Fornecedores', description: 'Registar fornecedores e gerir credenciais de ligação.', icon: Building2, detail: 'A gestão de fornecedores utiliza a infraestrutura ai-admin e o Vault. A ligação OpenAI foi validada anteriormente; este indicador não representa uma execução de agentes.' },
+    { id: 'models', name: 'Modelos', description: 'Organizar modelos, capacidades e fornecedor associado.', icon: Package, detail: 'O catálogo de modelos deverá guardar o fornecedor, identificador do modelo, capacidades, limites e estado.' },
+    { id: 'agents', name: 'Agentes', description: 'Criar, personalizar e gerir agentes administrativos.', icon: Bot, detail: 'Crie agentes personalizados, defina instruções e associe-os aos produtos XAVISSA.' },
+    { id: 'associations', name: 'Associações', description: 'Ligar agentes a sistemas e módulos autorizados.', icon: Settings, detail: 'As associações ligam os agentes aos produtos e módulos do catálogo. A execução exige permissões e APIs próprias.' },
+    { id: 'tools', name: 'Ferramentas e integrações', description: 'Definir operações que cada agente pode executar.', icon: Wrench, detail: 'As ferramentas devem ser registadas com permissões explícitas e limites de utilização.' },
+    { id: 'knowledge', name: 'Conhecimento e documentos', description: 'Gerir fontes documentais e conhecimento dos agentes.', icon: BookOpen, detail: 'Cada fonte de conhecimento deverá ter origem, proprietário, âmbito de acesso e estado de indexação.' },
+    { id: 'costs', name: 'Consumo e custos', description: 'Acompanhar utilização, limites e custos dos modelos.', icon: ChartNoAxesCombined, detail: 'Os indicadores de custo só serão apresentados como reais depois da integração com os registos de consumo dos fornecedores.' },
+    { id: 'security', name: 'Segurança e auditoria', description: 'Controlar permissões e registar atividades administrativas.', icon: ShieldCheck, detail: 'As operações devem respeitar o Administrador Principal, políticas RLS, auditoria e segregação dos dados.' },
+    { id: 'monitoring', name: 'Monitorização', description: 'Acompanhar disponibilidade e falhas da infraestrutura IA.', icon: Activity, detail: 'A monitorização deverá distinguir conectividade do fornecedor, execução do modelo e execução de cada agente.' },
+    { id: 'settings', name: 'Configurações', description: 'Definir parâmetros globais da XAVISSA AI Administração.', icon: Settings, detail: 'Configurações globais, políticas de encaminhamento e comportamento da coordenadora central.' }
+  ];
+  const systemFeatures = [
+    { id: 'catalog', name: 'Catálogo de sistemas', description: 'Registar e manter produtos e plataformas oficiais.', icon: Package, detail: 'O catálogo é a fonte principal de produtos. A XAVISSA AI consulta este catálogo, mas não cria produtos nesta área.' },
+    { id: 'modules', name: 'Módulos e funcionalidades', description: 'Organizar módulos, funcionalidades e dependências.', icon: Settings, detail: 'Cada módulo pertence a um produto e pode ter estado, versão, dependências e disponibilidade próprios.' },
+    { id: 'companies', name: 'Empresas e disponibilização', description: 'Controlar produtos e módulos disponibilizados a cada empresa.', icon: Building2, detail: 'Atribuição de produtos, planos e módulos por empresa, com histórico e controlo de acesso.' },
+    { id: 'versions', name: 'Versões e publicações', description: 'Acompanhar versões, atualizações e publicações.', icon: Archive, detail: 'Registo de versões, notas de atualização, compatibilidade e datas de publicação.' },
+    { id: 'services', name: 'Estado dos serviços', description: 'Acompanhar disponibilidade técnica dos sistemas.', icon: Activity, detail: 'Estado, incidentes e disponibilidade dos serviços. Não substitui a monitorização específica dos fornecedores de IA.' }
   ];
 
-  const [activeArea, setActiveArea] = useState('Visão geral');
-  const [selectedAgent, setSelectedAgent] = useState(null);
   const [agents, setAgents] = useState(() => {
     try {
       const saved = typeof window !== 'undefined' ? window.localStorage.getItem('xavissa_admin_ai_agents_draft') : null;
@@ -2565,220 +2589,194 @@ function Sistemas() {
       return Array.isArray(parsed) ? [...defaultAgents.map(base => parsed.find(a => a.id === base.id) || base), ...parsed.filter(a => !defaultAgents.some(base => base.id === a.id))] : defaultAgents;
     } catch { return defaultAgents; }
   });
+  const [screenStack, setScreenStack] = useState([{ type: 'home' }]);
   const [agentFormOpen, setAgentFormOpen] = useState(false);
   const [editingAgentId, setEditingAgentId] = useState(null);
   const [agentForm, setAgentForm] = useState({ name: '', subtitle: '', description: '', instructions: '', model: '' });
   const [notice, setNotice] = useState('');
-  const [expandedSystemArea, setExpandedSystemArea] = useState('Catálogo de sistemas');
-
-  const card = { background: '#fff', border: '1px solid #e5e7eb', borderRadius: 16, padding: 20, minWidth: 0, boxSizing: 'border-box' };
-  const products = [
-    { id: 'xavissa-erp', name: 'XAVISSA ERP', description: 'Gestão integrada de operações empresariais.' },
-    { id: 'xavissa-pos', name: 'XAVISSA POS', description: 'Ponto de venda e gestão comercial.' },
-    { id: 'xavissa-stock', name: 'XAVISSA Stock', description: 'Controlo de inventário e armazém.' },
-    { id: 'xavissa-rh', name: 'XAVISSA RH', description: 'Gestão de recursos humanos.' },
-    { id: 'xavissa-crm', name: 'XAVISSA CRM', description: 'Gestão de clientes e relacionamento comercial.' }
-  ];
-
-  const aiAreas = [
-    { name: 'Visão geral', description: 'Estado geral da inteligência artificial administrativa.', icon: LayoutDashboard },
-    { name: 'Fornecedores', description: 'Fornecedores de IA e estado das respetivas credenciais.', icon: Building2 },
-    { name: 'Modelos', description: 'Catálogo de modelos e respetivas capacidades.', icon: Package },
-    { name: 'Agentes', description: 'Criação, personalização e gestão dos agentes administrativos.', icon: Bot },
-    { name: 'Associações', description: 'Associação dos agentes aos sistemas e módulos do catálogo.', icon: Settings },
-    { name: 'Ferramentas e integrações', description: 'Operações técnicas que os agentes podem utilizar.', icon: Wrench },
-    { name: 'Conhecimento e documentos', description: 'Documentos e fontes de conhecimento dos agentes.', icon: BookOpen },
-    { name: 'Consumo e custos', description: 'Utilização, limites e custos dos serviços de IA.', icon: ChartNoAxesCombined },
-    { name: 'Segurança e auditoria', description: 'Permissões, credenciais e registos de atividade da IA.', icon: ShieldCheck },
-    { name: 'Monitorização', description: 'Disponibilidade e desempenho da infraestrutura de IA.', icon: Activity },
-    { name: 'Configurações', description: 'Parâmetros globais da XAVISSA AI Administração.', icon: Settings }
-  ];
-
-  const systemAreas = [
-    { name: 'Catálogo de sistemas', description: 'Registar e manter os produtos e plataformas oficiais da XAVISSA.', icon: Package, scope: 'Registo do produto, nome, descrição, código, estado e informação comercial.' },
-    { name: 'Módulos e funcionalidades', description: 'Organizar os módulos e funcionalidades pertencentes a cada produto.', icon: Settings, scope: 'Estrutura funcional dos produtos, dependências e disponibilidade por versão.' },
-    { name: 'Empresas e disponibilização', description: 'Controlar quais produtos e módulos estão disponibilizados a cada empresa cliente.', icon: Building2, scope: 'Atribuição comercial e operacional de produtos, planos e módulos por empresa.' },
-    { name: 'Versões e publicações', description: 'Acompanhar versões, atualizações e publicações dos sistemas.', icon: Archive, scope: 'Versões, notas de atualização, datas de publicação e compatibilidade.' },
-    { name: 'Estado dos serviços', description: 'Acompanhar disponibilidade técnica dos sistemas e respetivos serviços.', icon: Activity, scope: 'Estado, incidentes, disponibilidade e indicadores técnicos dos produtos.' }
-  ];
-
-  const persistAgentDrafts = (next) => {
+  const screen = screenStack[screenStack.length - 1];
+  const selectedAgent = screen.type === 'agent' ? agents.find(agent => agent.id === screen.agentId) : null;
+  const selectedAiFeature = screen.type === 'aiFeature' ? aiFeatures.find(item => item.id === screen.featureId) : null;
+  const selectedSystemFeature = screen.type === 'systemFeature' ? systemFeatures.find(item => item.id === screen.featureId) : null;
+  const customAgentCount = agents.filter(agent => !agent.system).length;
+  const associationCount = agents.reduce((sum, agent) => sum + (agent.products || []).length, 0);
+  const activeAgentCount = agents.filter(agent => agent.active).length;
+  const cardBase = { borderRadius: 16, padding: 18, minWidth: 0, boxSizing: 'border-box', background: '#081326', color: '#f8fafc' };
+  const greenBorder = '1px solid #16a34a';
+  const orangeBorder = '1px solid #f59e0b';
+  const lightButton = { border: '1px solid #475569', borderRadius: 10, padding: '10px 13px', background: '#12213a', color: '#f8fafc', fontWeight: 700, cursor: 'pointer', font: 'inherit' };
+  const primaryButton = { ...lightButton, background: '#14532d', border: '1px solid #22c55e' };
+  const fieldStyle = { width: '100%', boxSizing: 'border-box', padding: 11, border: '1px solid #64748b', borderRadius: 9, font: 'inherit', background: '#0f1e33', color: '#f8fafc' };
+  const currentTitle = selectedAgent?.name || selectedAiFeature?.name || selectedSystemFeature?.name || (screen.type === 'ai' ? 'Gestão XAVISSA AI' : screen.type === 'systems' ? 'Sistemas e plataformas' : 'Painel Sistemas');
+  const go = next => {
+    const destination = next.focus
+      ? { type: next.type === 'ai' ? 'aiFeature' : 'systemFeature', featureId: next.focus }
+      : next;
+    setScreenStack(stack => [...stack, destination]);
+    setAgentFormOpen(false);
+  };
+  const back = () => { setScreenStack(stack => stack.length > 1 ? stack.slice(0, -1) : stack); setAgentFormOpen(false); };
+  const persistAgents = next => {
     setAgents(next);
     try {
       if (typeof window !== 'undefined') window.localStorage.setItem('xavissa_admin_ai_agents_draft', JSON.stringify(next));
-      setNotice('Alterações guardadas neste navegador. A sincronização com o Supabase ainda precisa de ser integrada.');
-    } catch {
-      setNotice('Não foi possível guardar as alterações neste navegador.');
-    }
+      setNotice('Rascunho guardado neste navegador. Ainda não foi sincronizado com o Supabase.');
+    } catch { setNotice('Não foi possível guardar o rascunho neste navegador.'); }
   };
-
   const openNewAgent = () => {
     setEditingAgentId(null);
     setAgentForm({ name: '', subtitle: '', description: '', instructions: '', model: '' });
     setAgentFormOpen(true);
-    setSelectedAgent(null);
   };
-
-  const openEditAgent = (agent) => {
+  const editAgent = agent => {
     setEditingAgentId(agent.id);
     setAgentForm({ name: agent.name, subtitle: agent.subtitle || '', description: agent.description || '', instructions: agent.instructions || '', model: agent.model || '' });
     setAgentFormOpen(true);
   };
-
-  const saveAgent = (event) => {
+  const saveAgent = event => {
     event.preventDefault();
     if (!agentForm.name.trim() || !agentForm.description.trim() || !agentForm.instructions.trim()) {
       setNotice('Preencha o nome, a descrição e as instruções do agente.');
       return;
     }
-    let next;
-    if (editingAgentId) {
-      next = agents.map(agent => agent.id === editingAgentId ? { ...agent, ...agentForm, name: agentForm.name.trim() } : agent);
-    } else {
-      next = [...agents, { id: `custom-${Date.now()}`, ...agentForm, name: agentForm.name.trim(), products: [], active: false, system: false }];
-    }
-    persistAgentDrafts(next);
+    const next = editingAgentId
+      ? agents.map(agent => agent.id === editingAgentId ? { ...agent, ...agentForm, name: agentForm.name.trim() } : agent)
+      : [...agents, { id: `custom-${Date.now()}`, ...agentForm, name: agentForm.name.trim(), products: [], active: false, system: false }];
+    persistAgents(next);
     setAgentFormOpen(false);
-    setEditingAgentId(null);
+    if (!editingAgentId) setNotice('Agente criado como rascunho. Ligue-o à infraestrutura antes de o publicar.');
   };
-
-  const toggleAgentProduct = (agentId, productId) => {
-    const next = agents.map(agent => {
-      if (agent.id !== agentId) return agent;
-      const current = agent.products || [];
-      return { ...agent, products: current.includes(productId) ? current.filter(id => id !== productId) : [...current, productId] };
-    });
-    persistAgentDrafts(next);
+  const toggleAssociation = (agentId, productId) => persistAgents(agents.map(agent => agent.id === agentId ? { ...agent, products: (agent.products || []).includes(productId) ? agent.products.filter(id => id !== productId) : [...(agent.products || []), productId] } : agent));
+  const WindowHeader = ({ title, subtitle }) => (
+    <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12, justifyContent: 'space-between', flexWrap: 'wrap', marginBottom: 18 }}>
+      <div style={{ minWidth: 0 }}>
+        <p style={{ color: '#86efac', fontSize: 11, fontWeight: 800, letterSpacing: 1.4, margin: '0 0 6px' }}>PAINEL SISTEMAS / {title.toUpperCase()}</p>
+        <h2 style={{ color: '#fff', fontSize: 23, margin: '0 0 5px' }}>{title}</h2>
+        {subtitle && <p style={{ color: '#cbd5e1', margin: 0, lineHeight: 1.5 }}>{subtitle}</p>}
+      </div>
+      <button type="button" onClick={back} style={lightButton}><ArrowLeft size={16} style={{ verticalAlign: 'middle', marginRight: 6 }} />Voltar</button>
+    </div>
+  );
+  const FeatureButton = ({ item, onClick, accent = 'green' }) => {
+    const Icon = item.icon;
+    return <button type="button" onClick={onClick} style={{ ...cardBase, border: accent === 'orange' ? orangeBorder : greenBorder, display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 9, textAlign: 'left', cursor: 'pointer', minHeight: 142 }}>
+      <Icon size={23} color={accent === 'orange' ? '#fbbf24' : '#4ade80'} />
+      <strong style={{ fontSize: 16 }}>{item.name}</strong>
+      <span style={{ color: '#cbd5e1', fontSize: 13, lineHeight: 1.45 }}>{item.description}</span>
+      <span style={{ color: accent === 'orange' ? '#fbbf24' : '#86efac', fontWeight: 700, fontSize: 12 }}>Abrir painel <ChevronRight size={13} style={{ verticalAlign: 'middle' }} /></span>
+    </button>;
   };
-
-  const Status = ({ children }) => <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7, padding: '6px 10px', borderRadius: 20, background: '#f1f5f9', color: '#475569', fontSize: 12, fontWeight: 700 }}>{children}</span>;
-  const Button = ({ children, onClick, variant = 'primary', type = 'button' }) => <button type={type} onClick={onClick} style={{ border: variant === 'secondary' ? '1px solid #cbd5e1' : '1px solid #172554', borderRadius: 10, padding: '10px 14px', background: variant === 'secondary' ? '#fff' : '#172554', color: variant === 'secondary' ? '#172554' : '#fff', fontWeight: 700, cursor: 'pointer', font: 'inherit', fontSize: 13 }}>{children}</button>;
-
-  const selectedAgentData = agents.find(agent => agent.id === selectedAgent);
-  const inputStyle = { width: '100%', boxSizing: 'border-box', padding: 11, border: '1px solid #cbd5e1', borderRadius: 9, font: 'inherit', background: '#fff', color: '#172033' };
 
   return (
-    <section style={{ display: 'grid', gap: 20, minWidth: 0 }}>
-      <div className="heading">
-        <div>
-          <p className="eyebrow">ADMINISTRAÇÃO DA PLATAFORMA</p>
-          <h1>Sistemas e funcionalidades</h1>
-          <p className="muted">Catálogo, configuração, disponibilização e acompanhamento dos produtos XAVISSA.</p>
-        </div>
-      </div>
+    <section style={{ display: 'grid', gap: 18, minWidth: 0, padding: 16, borderRadius: 20, background: '#050d1b', color: '#f8fafc' }}>
+      <header style={{ padding: '4px 2px 2px' }}>
+        <p style={{ margin: '0 0 6px', color: '#86efac', fontSize: 11, fontWeight: 800, letterSpacing: 1.5 }}>CENTRO DE CONTROLO DA PLATAFORMA</p>
+        <h1 style={{ margin: '0 0 6px', color: '#fff', fontSize: 'clamp(24px, 4vw, 31px)' }}>Sistemas</h1>
+        <p style={{ margin: 0, color: '#cbd5e1' }}>Indicadores, inteligência administrativa e gestão dos produtos XAVISSA.</p>
+      </header>
 
-      {/* CARTÃO 1: XAVISSA AI administra fornecedores, modelos e agentes. */}
-      <section style={{ ...card, padding: 0, overflow: 'hidden' }} aria-label="Gestão da XAVISSA AI">
-        <div style={{ padding: 22, background: '#080d1b', color: '#fff' }}>
-          <p style={{ margin: '0 0 8px', color: '#86efac', fontSize: 11, fontWeight: 800, letterSpacing: 1.5 }}>CENTRO DE INTELIGÊNCIA ADMINISTRATIVA</p>
-          <h2 style={{ margin: '0 0 8px', fontSize: 'clamp(25px, 4vw, 34px)', color: '#fff' }}>XAVISSA AI</h2>
-          <p style={{ margin: 0, color: '#cbd5e1', lineHeight: 1.55 }}>Coordena os agentes administrativos e encaminha solicitações. A gestão da inteligência, dos agentes e das suas integrações está concentrada neste cartão.</p>
-        </div>
+      {screen.type === 'home' ? (
+        <>
+          <section style={{ ...cardBase, border: '1px solid #64748b', background: '#0b1930' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, alignItems: 'center', flexWrap: 'wrap', marginBottom: 14 }}>
+              <div><p style={{ margin: '0 0 5px', color: '#86efac', fontWeight: 800, fontSize: 11, letterSpacing: 1.2 }}>INDICADORES GERAIS</p><h2 style={{ margin: 0, color: '#fff', fontSize: 20 }}>Painel de indicadores</h2></div>
+              <StatusIndicator text="Indicadores locais de configuração" />
+            </div>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(135px, 1fr))', gap: 10 }}>
+              {[
+                { label: 'Agentes registados', value: agents.length, note: `${customAgentCount} personalizados`, color: '#22c55e', target: { type: 'ai', focus: 'agents' } },
+                { label: 'Agentes ativos', value: activeAgentCount, note: 'Estado guardado localmente', color: '#22c55e', target: { type: 'ai', focus: 'agents' } },
+                { label: 'Produtos no catálogo', value: products.length, note: 'Catálogo demonstrativo', color: '#f59e0b', target: { type: 'systems', focus: 'catalog' } },
+                { label: 'Associações agente-produto', value: associationCount, note: 'Seleções locais', color: '#f59e0b', target: { type: 'ai', focus: 'associations' } }
+              ].map(metric => <button key={metric.label} type="button" onClick={() => go(metric.target)} style={{ border: `1px solid ${metric.color}`, borderRadius: 12, background: '#101f35', padding: 13, color: '#fff', textAlign: 'left', cursor: 'pointer' }}>
+                <span style={{ color: '#cbd5e1', fontSize: 12 }}>{metric.label}</span><strong style={{ display: 'block', fontSize: 27, margin: '5px 0', color: metric.color }}>{metric.value}</strong><small style={{ color: '#cbd5e1' }}>{metric.note}</small>
+              </button>)}
+            </div>
+            <p style={{ color: '#94a3b8', fontSize: 11, margin: '12px 0 0' }}>Os indicadores refletem os rascunhos e o catálogo de demonstração desta versão. Não representam dados sincronizados do servidor.</p>
+          </section>
 
-        <div style={{ padding: 18, background: '#080d1b', color: '#fff' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, marginBottom: 14, flexWrap: 'wrap' }}>
-            <strong style={{ letterSpacing: 1, fontSize: 12, color: '#cbd5e1' }}>AGENTES ADMINISTRATIVOS</strong>
-            <Button onClick={openNewAgent}>+ Criar agente</Button>
+          <button type="button" onClick={() => go({ type: 'ai' })} style={{ ...cardBase, border: greenBorder, textAlign: 'left', cursor: 'pointer', padding: 20 }}>
+            <p style={{ margin: '0 0 7px', color: '#86efac', fontSize: 11, fontWeight: 800, letterSpacing: 1.3 }}>INTELIGÊNCIA ADMINISTRATIVA</p>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+              <div><h2 style={{ color: '#fff', margin: '0 0 6px', fontSize: 22 }}>Gestão XAVISSA AI</h2><p style={{ color: '#cbd5e1', margin: 0 }}>Coordenadora central, agentes, fornecedores, modelos e integrações.</p></div><ChevronRight size={25} color="#86efac" />
+            </div>
+          </button>
+
+          <button type="button" onClick={() => go({ type: 'systems' })} style={{ ...cardBase, border: orangeBorder, textAlign: 'left', cursor: 'pointer', padding: 20 }}>
+            <p style={{ margin: '0 0 7px', color: '#fbbf24', fontSize: 11, fontWeight: 800, letterSpacing: 1.3 }}>CATÁLOGO E OPERAÇÃO DOS PRODUTOS</p>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+              <div><h2 style={{ color: '#fff', margin: '0 0 6px', fontSize: 22 }}>Sistemas e plataformas</h2><p style={{ color: '#cbd5e1', margin: 0 }}>Produtos, módulos, empresas, versões e estado dos serviços.</p></div><ChevronRight size={25} color="#fbbf24" />
+            </div>
+          </button>
+        </>
+      ) : screen.type === 'ai' ? (
+        <section style={{ ...cardBase, border: greenBorder }}>
+          <WindowHeader title="Gestão XAVISSA AI" subtitle="Gestão exclusiva da inteligência artificial administrativa. Selecione uma funcionalidade para abrir o respetivo espaço de trabalho." />
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: 12 }}>
+            {aiFeatures.map(item => <FeatureButton key={item.id} item={item} onClick={() => go({ type: 'aiFeature', featureId: item.id })} />)}
           </div>
-
-          {selectedAgentData ? (
-            <section style={{ background: '#fff', color: '#172033', borderRadius: 14, padding: 18 }}>
-              <button type="button" onClick={() => setSelectedAgent(null)} style={{ display: 'inline-flex', alignItems: 'center', gap: 7, border: 0, background: 'transparent', color: '#334155', cursor: 'pointer', padding: '4px 0 14px', font: 'inherit', fontWeight: 700 }}><ArrowLeft size={17} /> Voltar aos agentes</button>
-              <h3 style={{ margin: '0 0 5px', fontSize: 23 }}>{selectedAgentData.name}</h3>
-              <p className="muted" style={{ marginTop: 0 }}>{selectedAgentData.subtitle}</p>
-              <p>{selectedAgentData.description}</p>
-              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', margin: '12px 0 18px' }}>
-                <Status>{selectedAgentData.active ? 'Ativo (rascunho local)' : 'Inativo / não publicado'}</Status>
-                <Status>{selectedAgentData.system ? 'Agente base' : 'Agente personalizado'}</Status>
-              </div>
-              <h4>Instruções do agente</h4>
-              <div style={{ whiteSpace: 'pre-wrap', background: '#f8fafc', padding: 12, borderRadius: 9, border: '1px solid #e2e8f0' }}>{selectedAgentData.instructions || 'Ainda sem instruções definidas.'}</div>
-              <h4 style={{ marginTop: 20 }}>Associar a produtos e plataformas</h4>
-              <p className="muted">Esta seleção define a associação pretendida. A execução real depende das APIs e permissões que cada produto disponibilizar.</p>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: 9 }}>
-                {products.map(product => <label key={product.id} style={{ display: 'flex', alignItems: 'flex-start', gap: 9, padding: 11, border: '1px solid #e2e8f0', borderRadius: 9 }}>
-                  <input type="checkbox" checked={(selectedAgentData.products || []).includes(product.id)} onChange={() => toggleAgentProduct(selectedAgentData.id, product.id)} />
-                  <span><strong>{product.name}</strong><small style={{ display: 'block', color: '#64748b', marginTop: 3 }}>{product.description}</small></span>
-                </label>)}
-              </div>
-              <div style={{ display: 'flex', gap: 9, flexWrap: 'wrap', marginTop: 18 }}>
-                <Button onClick={() => openEditAgent(selectedAgentData)}>Personalizar agente</Button>
-                <Button variant="secondary" onClick={() => setSelectedAgent(null)}>Fechar detalhes</Button>
-              </div>
-            </section>
-          ) : (
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 12 }}>
-              {agents.map((agent, index) => {
-                const Icon = [ShoppingCart, Megaphone, ImageIcon, BrainCircuit][index] || Bot;
-                return <button key={agent.id} type="button" onClick={() => setSelectedAgent(agent.id)} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 9, minHeight: 155, padding: 15, border: '1px solid #334155', borderRadius: 13, background: '#080d1b', color: '#fff', textAlign: 'center', cursor: 'pointer', font: 'inherit' }}>
-                  <Icon size={28} />
-                  <strong style={{ fontSize: 17 }}>{agent.name}</strong>
-                  <span style={{ color: '#cbd5e1', fontSize: 14 }}>{agent.subtitle}</span>
-                  <span style={{ color: '#93c5fd', fontSize: 12, fontWeight: 700 }}>Abrir e configurar <ChevronRight size={13} style={{ verticalAlign: 'middle' }} /></span>
-                </button>;
-              })}
+        </section>
+      ) : screen.type === 'systems' ? (
+        <section style={{ ...cardBase, border: orangeBorder }}>
+          <WindowHeader title="Sistemas e plataformas" subtitle="Gestão do catálogo e ciclo de vida dos produtos XAVISSA. Selecione uma funcionalidade para abrir o respetivo espaço de trabalho." />
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: 12 }}>
+            {systemFeatures.map(item => <FeatureButton key={item.id} item={item} accent="orange" onClick={() => go({ type: 'systemFeature', featureId: item.id })} />)}
+          </div>
+        </section>
+      ) : screen.type === 'agent' ? (
+        <section style={{ ...cardBase, border: greenBorder }}>
+          <WindowHeader title={selectedAgent?.name || 'Agente'} subtitle="Configuração e associação do agente." />
+          {selectedAgent ? <>
+            <p style={{ color: '#cbd5e1' }}>{selectedAgent.description}</p>
+            <p><strong>Instruções:</strong></p><div style={{ padding: 12, background: '#102039', borderRadius: 9, whiteSpace: 'pre-wrap' }}>{selectedAgent.instructions}</div>
+            <h3>Produtos associados</h3>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: 9 }}>
+              {products.map(product => <label key={product.id} style={{ display: 'flex', gap: 9, alignItems: 'flex-start', padding: 12, border: '1px solid #475569', borderRadius: 9 }}><input type="checkbox" checked={(selectedAgent.products || []).includes(product.id)} onChange={() => toggleAssociation(selectedAgent.id, product.id)} /><span><strong>{product.name}</strong><small style={{ display: 'block', color: '#cbd5e1' }}>{product.description}</small></span></label>)}
             </div>
-          )}
-        </div>
-
-        {agentFormOpen && (
-          <form onSubmit={saveAgent} style={{ padding: 18, background: '#f8fafc', borderTop: '1px solid #e2e8f0', display: 'grid', gap: 12 }}>
-            <div>
-              <p className="eyebrow" style={{ margin: '0 0 5px' }}>{editingAgentId ? 'PERSONALIZAÇÃO' : 'NOVO AGENTE'}</p>
-              <h3 style={{ margin: 0 }}>{editingAgentId ? 'Personalizar agente' : 'Criar novo agente'}</h3>
-              <p className="muted">Define a identidade e as instruções iniciais. O agente ficará como rascunho até ser ligado à infraestrutura e aprovado.</p>
+            <div style={{ display: 'flex', gap: 9, marginTop: 18, flexWrap: 'wrap' }}><button type="button" style={primaryButton} onClick={() => editAgent(selectedAgent)}>Personalizar agente</button></div>
+          </> : <p>Este agente já não está disponível.</p>}
+        </section>
+      ) : (
+        <section style={{ ...cardBase, border: selectedAiFeature ? greenBorder : orangeBorder }}>
+          <WindowHeader title={currentTitle} subtitle={selectedAiFeature?.description || selectedSystemFeature?.description} />
+          <p style={{ color: '#e2e8f0', lineHeight: 1.6 }}>{selectedAiFeature?.detail || selectedSystemFeature?.detail}</p>
+          {screen.type === 'aiFeature' && screen.featureId === 'agents' ? <>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap', margin: '18px 0 12px' }}><h3 style={{ margin: 0 }}>Agentes administrativos ({agents.length})</h3><button type="button" style={primaryButton} onClick={openNewAgent}>+ Criar agente</button></div>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: 10 }}>
+              {agents.map(agent => <button type="button" key={agent.id} onClick={() => go({ type: 'agent', agentId: agent.id })} style={{ ...cardBase, border: greenBorder, textAlign: 'left', cursor: 'pointer' }}><strong>{agent.name}</strong><small style={{ color: '#cbd5e1' }}>{agent.subtitle}</small><small style={{ color: '#86efac' }}>Abrir configuração</small></button>)}
             </div>
-            <label style={{ display: 'grid', gap: 6, fontWeight: 700, fontSize: 13 }}>Nome do agente<input required style={inputStyle} value={agentForm.name} onChange={e => setAgentForm({ ...agentForm, name: e.target.value })} placeholder="Ex.: Especialista em Recursos Humanos" /></label>
-            <label style={{ display: 'grid', gap: 6, fontWeight: 700, fontSize: 13 }}>Especialidade / subtítulo<input style={inputStyle} value={agentForm.subtitle} onChange={e => setAgentForm({ ...agentForm, subtitle: e.target.value })} placeholder="Ex.: Recrutamento e gestão de pessoas" /></label>
-            <label style={{ display: 'grid', gap: 6, fontWeight: 700, fontSize: 13 }}>Descrição<textarea required rows={3} style={inputStyle} value={agentForm.description} onChange={e => setAgentForm({ ...agentForm, description: e.target.value })} placeholder="Explica o objetivo e as responsabilidades do agente." /></label>
-            <label style={{ display: 'grid', gap: 6, fontWeight: 700, fontSize: 13 }}>Instruções principais<textarea required rows={5} style={inputStyle} value={agentForm.instructions} onChange={e => setAgentForm({ ...agentForm, instructions: e.target.value })} placeholder="Define como o agente deve atuar, os limites e o tipo de resposta esperado." /></label>
-            <label style={{ display: 'grid', gap: 6, fontWeight: 700, fontSize: 13 }}>Modelo de IA (opcional)<input style={inputStyle} value={agentForm.model} onChange={e => setAgentForm({ ...agentForm, model: e.target.value })} placeholder="Será selecionado no catálogo de modelos quando integrado." /></label>
-            <div style={{ display: 'flex', gap: 9, flexWrap: 'wrap' }}><Button type="submit">Guardar rascunho</Button><Button variant="secondary" onClick={() => setAgentFormOpen(false)}>Cancelar</Button></div>
-          </form>
-        )}
-      </section>
+          </> : null}
+          {screen.type === 'aiFeature' && screen.featureId === 'associations' ? <div style={{ display: 'grid', gap: 9, marginTop: 15 }}>{agents.map(agent => <div key={agent.id} style={{ padding: 12, border: '1px solid #475569', borderRadius: 9 }}><strong>{agent.name}</strong><p style={{ margin: '5px 0', color: '#cbd5e1', fontSize: 13 }}>{(agent.products || []).length} produto(s) associado(s)</p><button type="button" style={lightButton} onClick={() => go({ type: 'agent', agentId: agent.id })}>Gerir associações</button></div>)}</div> : null}
+          {screen.type === 'systemFeature' && screen.featureId === 'catalog' ? <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 10, marginTop: 15 }}>{products.map(product => <article key={product.id} style={{ padding: 14, border: orangeBorder, borderRadius: 10, background: '#102039' }}><strong>{product.name}</strong><p style={{ color: '#cbd5e1', fontSize: 13 }}>{product.description}</p><small style={{ color: '#fbbf24' }}>Registo demonstrativo, não sincronizado</small></article>)}</div> : null}
+          {screen.type === 'systemFeature' && screen.featureId === 'modules' ? <div style={{ marginTop: 15, padding: 14, border: '1px dashed #f59e0b', borderRadius: 10, color: '#cbd5e1' }}>Os módulos serão registados por produto e disponibilizados às empresas a partir do catálogo central. A tabela e as políticas Supabase ainda precisam de ser confirmadas.</div> : null}
+          {screen.type === 'systemFeature' && screen.featureId === 'companies' ? <div style={{ marginTop: 15, padding: 14, border: '1px dashed #f59e0b', borderRadius: 10, color: '#cbd5e1' }}>Esta área irá gerir a atribuição de produtos e módulos às empresas clientes, incluindo plano, estado e histórico de acesso.</div> : null}
+          {screen.type === 'systemFeature' && ['versions', 'services'].includes(screen.featureId) ? <div style={{ marginTop: 15, padding: 14, border: '1px dashed #f59e0b', borderRadius: 10, color: '#cbd5e1' }}>Painel de trabalho preparado. Os dados de versões e disponibilidade serão ligados às tabelas e serviços reais na próxima fase.</div> : null}
+        </section>
+      )}
 
-      {/* CARTÃO 2: catálogo e operação dos produtos. Não repete gestão de IA. */}
-      <section style={{ ...card, padding: 0, overflow: 'hidden' }} aria-label="Outros componentes do módulo Sistemas">
-        <div style={{ padding: 22, background: '#f8fafc', borderBottom: '1px solid #e5e7eb' }}>
-          <p className="eyebrow" style={{ margin: '0 0 7px' }}>CATÁLOGO E OPERAÇÃO DOS PRODUTOS</p>
-          <h2 style={{ margin: '0 0 7px', fontSize: 'clamp(21px, 3vw, 27px)' }}>Sistemas e plataformas</h2>
-          <p className="muted" style={{ margin: 0 }}>Regista os produtos XAVISSA, organiza módulos, disponibiliza funcionalidades às empresas e acompanha versões e serviços. A inteligência artificial e os agentes são geridos exclusivamente no cartão XAVISSA AI acima.</p>
-        </div>
-        <div style={{ padding: 18, display: 'grid', gap: 10 }}>
-          {systemAreas.map((area, index) => {
-            const Icon = area.icon;
-            const expanded = expandedSystemArea === area.name;
-            return <section key={area.name} style={{ border: expanded ? '1px solid #64748b' : '1px solid #e5e7eb', borderRadius: 12, overflow: 'hidden' }}>
-              <button type="button" onClick={() => setExpandedSystemArea(expanded ? null : area.name)} aria-expanded={expanded} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, width: '100%', padding: 15, border: 0, background: expanded ? '#f1f5f9' : '#fff', textAlign: 'left', cursor: 'pointer', color: '#172033', font: 'inherit' }}>
-                <span style={{ display: 'flex', alignItems: 'center', gap: 11 }}><Icon size={20} /><span><strong>{area.name}</strong><small style={{ display: 'block', color: '#64748b', marginTop: 4 }}>{area.description}</small></span></span>
-                <span style={{ fontSize: 20 }}>{expanded ? '−' : '+'}</span>
-              </button>
-              {expanded && <div style={{ padding: 16, borderTop: '1px solid #e5e7eb', background: '#fff' }}>
-                <p style={{ marginTop: 0 }}>{area.scope}</p>
-                {index === 0 ? (
-                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: 10 }}>
-                    {products.map(product => <article key={product.id} style={{ padding: 13, border: '1px solid #e2e8f0', borderRadius: 10 }}>
-                      <strong>{product.name}</strong><p className="muted" style={{ margin: '6px 0 0' }}>{product.description}</p>
-                      <small style={{ color: '#64748b' }}>Registo demonstrativo; ainda não sincronizado com a base de dados.</small>
-                    </article>)}
-                  </div>
-                ) : (
-                  <div style={{ padding: 13, borderRadius: 9, background: '#f8fafc', border: '1px dashed #cbd5e1' }}>
-                    <strong>Área de gestão definida</strong>
-                    <p className="muted" style={{ margin: '6px 0 0' }}>A estrutura desta área está organizada. Para executar alterações reais, precisamos ligar as operações às tabelas, políticas e funções existentes no Supabase, sem duplicar os registos da XAVISSA AI.</p>
-                  </div>
-                )}
-              </div>}
-            </section>;
-          })}
-        </div>
-      </section>
-
-      {notice && <div role="status" style={{ padding: 13, borderRadius: 10, background: '#eff6ff', color: '#1e3a8a', border: '1px solid #bfdbfe' }}>{notice}</div>}
-      <p className="muted" style={{ fontSize: 12, margin: 0 }}>Nota de implementação: os rascunhos de agentes e as associações desta versão são guardados apenas neste navegador. Não são publicados nem sincronizados entre utilizadores. A persistência partilhada, execução dos agentes e operações reais de produtos exigem integração Supabase/API e políticas de autorização.</p>
+      {agentFormOpen && (
+        <form onSubmit={saveAgent} style={{ ...cardBase, border: greenBorder, display: 'grid', gap: 12 }}>
+          <div>
+            <p style={{ margin: '0 0 6px', color: '#86efac', fontSize: 11, fontWeight: 800, letterSpacing: 1.3 }}>CONFIGURAÇÃO DO AGENTE</p>
+            <h2 style={{ margin: '0 0 6px', color: '#fff' }}>{editingAgentId ? 'Personalizar agente' : 'Criar novo agente'}</h2>
+            <p style={{ margin: 0, color: '#cbd5e1' }}>Defina a identidade, o objetivo e as instruções do agente. Será guardado como rascunho local.</p>
+          </div>
+          <label style={{ display: 'grid', gap: 6 }}>Nome<input required style={fieldStyle} value={agentForm.name} onChange={e => setAgentForm({ ...agentForm, name: e.target.value })} /></label>
+          <label style={{ display: 'grid', gap: 6 }}>Especialidade<input style={fieldStyle} value={agentForm.subtitle} onChange={e => setAgentForm({ ...agentForm, subtitle: e.target.value })} /></label>
+          <label style={{ display: 'grid', gap: 6 }}>Descrição<textarea required rows={3} style={fieldStyle} value={agentForm.description} onChange={e => setAgentForm({ ...agentForm, description: e.target.value })} /></label>
+          <label style={{ display: 'grid', gap: 6 }}>Instruções principais<textarea required rows={5} style={fieldStyle} value={agentForm.instructions} onChange={e => setAgentForm({ ...agentForm, instructions: e.target.value })} /></label>
+          <label style={{ display: 'grid', gap: 6 }}>Modelo pretendido (opcional)<input style={fieldStyle} value={agentForm.model} onChange={e => setAgentForm({ ...agentForm, model: e.target.value })} placeholder="Será associado ao catálogo de modelos quando integrado" /></label>
+          <div style={{ display: 'flex', gap: 9, flexWrap: 'wrap' }}><button type="submit" style={primaryButton}>Guardar rascunho</button><button type="button" style={lightButton} onClick={() => setAgentFormOpen(false)}>Cancelar</button></div>
+        </form>
+      )}
+      {notice && <div role="status" style={{ padding: 12, borderRadius: 9, background: '#102d22', border: greenBorder, color: '#bbf7d0' }}>{notice}</div>}
+      <p style={{ color: '#94a3b8', fontSize: 11, margin: 0 }}>Os rascunhos de agentes e associações são guardados apenas neste navegador. Os indicadores apresentados são locais/demonstrativos. A sincronização Supabase, publicação e execução real dos agentes ainda requerem integração e políticas de autorização.</p>
     </section>
   );
+}
+
+function StatusIndicator({ text }) {
+  return <span style={{ display: 'inline-flex', padding: '6px 9px', border: '1px solid #64748b', borderRadius: 20, color: '#cbd5e1', fontSize: 11 }}>{text}</span>;
 }
 
 /* PAINEL ADMINISTRATIVO */
