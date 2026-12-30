@@ -2756,6 +2756,10 @@ function Sistemas() {
   const [editingAgentId, setEditingAgentId] = useState(null);
   const [agentForm, setAgentForm] = useState({ name: '', subtitle: '', description: '', instructions: '', model: '' });
   const [notice, setNotice] = useState('');
+  const [approvalReasons, setApprovalReasons] = useState({});
+  const [approvalAction, setApprovalAction] = useState({ requestId: null, decision: null });
+  const [approvalError, setApprovalError] = useState('');
+  const [approvalMessage, setApprovalMessage] = useState('');
   const screen = screenStack[screenStack.length - 1];
   const selectedAgent = screen.type === 'agent' ? agents.find(agent => agent.id === screen.agentId) : null;
   const selectedAiFeature = screen.type === 'aiFeature' ? aiFeatures.find(item => item.id === screen.featureId) : null;
@@ -2763,6 +2767,56 @@ function Sistemas() {
   const customAgentCount = agents.filter(agent => !agent.system).length;
   const associationCount = agents.reduce((sum, agent) => sum + (agent.products || []).length, 0);
   const activeAgentCount = agents.filter(agent => agent.active).length;
+  const reviewAiApproval = async (request, decision) => {
+    const actorId = remoteAi.diagnostics?.userId;
+    if (!remoteAi.diagnostics?.authenticated || remoteAi.diagnostics?.primaryAdmin !== true) {
+      setApprovalError('Apenas o Administrador Principal autenticado pode decidir estes pedidos.');
+      return;
+    }
+    if (!request?.id || request.status !== 'pending') {
+      setApprovalError('Este pedido já não está pendente ou não possui um identificador válido.');
+      return;
+    }
+    if (request.requested_by && request.requested_by === actorId) {
+      setApprovalError('O Administrador Principal não pode aprovar nem rejeitar um pedido criado por si.');
+      return;
+    }
+    const reason = String(approvalReasons[request.id] || '').trim();
+    if (reason.length < 5 || reason.length > 2000) {
+      setApprovalError('A justificação deve conter entre 5 e 2000 caracteres.');
+      return;
+    }
+    const decisionLabel = decision === 'approve' ? 'aprovar' : 'rejeitar';
+    if (!window.confirm(`Confirma que pretende ${decisionLabel} este pedido (${request.operation_code || request.id})?`)) return;
+    setApprovalAction({ requestId: request.id, decision });
+    setApprovalError('');
+    setApprovalMessage('');
+    try {
+      const functionName = decision === 'approve' ? 'approve_ai_admin_request' : 'reject_ai_admin_request';
+      const { data, error } = await supabase.rpc(functionName, {
+        p_request_id: request.id,
+        p_review_reason: reason
+      });
+      if (error) throw error;
+      if (!data?.success) {
+        if (data?.status === 'expired') {
+          await loadRemoteAi();
+          setApprovalMessage('O pedido expirou e foi marcado como expirado. Nenhuma operação foi executada.');
+          return;
+        }
+        throw new Error(data?.error || data?.message || 'A decisão não foi confirmada pela base de dados.');
+      }
+      await loadRemoteAi();
+      setApprovalReasons(current => ({ ...current, [request.id]: '' }));
+      setApprovalMessage(decision === 'approve'
+        ? 'Pedido aprovado. A aprovação foi registada, mas não executa nem ativa automaticamente a operação solicitada.'
+        : 'Pedido rejeitado. A decisão foi registada no histórico de auditoria.');
+    } catch (error) {
+      setApprovalError(error?.message || 'Não foi possível registar a decisão.');
+    } finally {
+      setApprovalAction({ requestId: null, decision: null });
+    }
+  };
   const remoteFeatureRows = (() => {
     const data = remoteAi.data || {};
     switch (screen.featureId) {
@@ -2981,6 +3035,34 @@ function Sistemas() {
                     <strong>Modelos já registados no Supabase: {remoteFeatureRows.length}</strong>
                     {remoteFeatureRows.map(row => <article key={row.id} style={{ padding: 9, marginTop: 7, border: '1px solid #40536b', borderRadius: 9, background: '#102039' }}><strong>{row.title}</strong><small style={{ display: 'block', marginTop: 4, color: '#cbd5e1' }}>{row.meta}</small></article>)}
                   </div>}
+                </div> : screen.featureId === 'security' ? <div style={{ display: 'grid', gap: 10 }}>
+                  {approvalError && <p role="alert" style={{ color: '#fbbf24', margin: 0, fontSize: 12 }}>{approvalError}</p>}
+                  {approvalMessage && <p role="status" style={{ color: '#86efac', margin: 0, fontSize: 12 }}>{approvalMessage}</p>}
+                  {(remoteAi.data.approvals || []).length ? (remoteAi.data.approvals || []).map(request => {
+                    const isPending = request.status === 'pending';
+                    const isSelfRequest = Boolean(request.requested_by && request.requested_by === remoteAi.diagnostics?.userId);
+                    const canReview = remoteAi.diagnostics?.authenticated && remoteAi.diagnostics?.primaryAdmin === true && isPending && !isSelfRequest;
+                    const busy = approvalAction.requestId === request.id;
+                    return <article key={request.id} style={{ padding: 12, border: '1px solid #40536b', borderRadius: 10, background: '#102039', display: 'grid', gap: 8 }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+                        <strong>{request.operation_code || 'Pedido de aprovação'}</strong>
+                        <span style={{ fontSize: 11, color: request.status === 'pending' ? '#fbbf24' : '#86efac' }}>{request.status || 'sem estado'}</span>
+                      </div>
+                      <div style={{ color: '#e2e8f0', fontSize: 13, lineHeight: 1.5 }}>{request.operation_description || 'Sem descrição.'}</div>
+                      <small style={{ color: '#cbd5e1', lineHeight: 1.5 }}>Risco: {request.risk_level || 'não definido'} · Criado: {request.created_at ? new Date(request.created_at).toLocaleString() : 'data não disponível'}</small>
+                      {request.expires_at && <small style={{ color: '#cbd5e1' }}>Expira: {new Date(request.expires_at).toLocaleString()}</small>}
+                      {request.review_reason && <small style={{ color: '#cbd5e1' }}>Justificação registada: {request.review_reason}</small>}
+                      {isPending && <>
+                        {isSelfRequest && <small style={{ color: '#fbbf24' }}>Este pedido foi criado pela sessão atual e não pode ser decidido pelo próprio solicitante.</small>}
+                        <textarea aria-label={`Justificação da decisão ${request.id}`} value={approvalReasons[request.id] || ''} onChange={event => setApprovalReasons(current => ({ ...current, [request.id]: event.target.value }))} maxLength={2000} rows={3} placeholder="Justificação obrigatória para aprovar ou rejeitar (5 a 2000 caracteres)" style={{ ...fieldStyle, resize: 'vertical' }} disabled={!canReview || busy} />
+                        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                          <button type="button" style={{ ...primaryButton, opacity: !canReview || busy ? 0.55 : 1 }} disabled={!canReview || busy} onClick={() => reviewAiApproval(request, 'approve')}>{busy && approvalAction.decision === 'approve' ? 'A aprovar...' : 'Aprovar pedido'}</button>
+                          <button type="button" style={{ ...lightButton, border: '1px solid #d97706', opacity: !canReview || busy ? 0.55 : 1 }} disabled={!canReview || busy} onClick={() => reviewAiApproval(request, 'reject')}>{busy && approvalAction.decision === 'reject' ? 'A rejeitar...' : 'Rejeitar pedido'}</button>
+                        </div>
+                      </>}
+                    </article>;
+                  }) : <p style={{ color: '#cbd5e1', fontSize: 13, margin: 0 }}>Não existem pedidos de aprovação visíveis nesta sessão.</p>}
+                  <p style={{ color: '#fbbf24', fontSize: 12, margin: 0 }}>A decisão apenas atualiza o pedido e o registo de auditoria. Não executa automaticamente a operação solicitada nem altera o estado dos fornecedores.</p>
                 </div> : remoteFeatureRows.length ? remoteFeatureRows.map(row => <article key={row.id} style={{ padding: 10, border: '1px solid #40536b', borderRadius: 9, background: '#102039' }}><strong>{row.title}</strong><small style={{ display: 'block', marginTop: 4, color: '#cbd5e1', lineHeight: 1.45 }}>{row.meta}</small></article>) : <p style={{ color: '#cbd5e1', fontSize: 13, margin: 0 }}>Nenhum registo visível nesta tabela para a sessão atual, ou a consulta não foi autorizada.</p>}
               </div> : <p style={{ color: '#cbd5e1', fontSize: 13, marginBottom: 0 }}>Esta área ainda não possui uma tabela administrativa de conhecimento ou configurações identificada no esquema consultado.</p>}
             </>}
