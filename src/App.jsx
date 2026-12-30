@@ -2605,7 +2605,6 @@ function Sistemas() {
     setNotice('');
     try {
       const { data, error } = await supabase.functions.invoke('ai-admin-', {
-        method: 'POST',
         body: {
           action: 'test_provider_connection',
           provider_id: provider.id
