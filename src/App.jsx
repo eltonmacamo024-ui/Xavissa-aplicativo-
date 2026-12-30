@@ -2593,6 +2593,9 @@ function Sistemas() {
   const [remoteAi, setRemoteAi] = useState({ loading: true, error: '', data: {}, diagnostics: null });
   const [providerTest, setProviderTest] = useState({ loadingId: null, results: {} });
   const [modelLookup, setModelLookup] = useState({ loading: false, providerId: null, error: '', models: [], count: 0 });
+  const [modelSearch, setModelSearch] = useState('');
+  const [modelCategory, setModelCategory] = useState('all');
+  const [selectedModelIds, setSelectedModelIds] = useState([]);
   const testProviderConnection = async provider => {
     if (!provider?.id || provider.provider_code !== 'openai') {
       setNotice('O teste de ligação está disponível nesta versão apenas para o fornecedor OpenAI.');
@@ -2678,6 +2681,26 @@ function Sistemas() {
       setModelLookup({ loading: false, providerId: provider.id, error: error?.message || 'Erro inesperado ao consultar os modelos.', models: [], count: 0 });
     }
   };
+  // Classificação preliminar baseada apenas no identificador devolvido pela API.
+  // Não representa confirmação oficial das capacidades de cada modelo.
+  const classifyModel = modelId => {
+    const id = String(modelId || '').toLowerCase();
+    if (/embedding|embed/.test(id)) return 'embeddings';
+    if (/moderation|omni-moderation/.test(id)) return 'moderation';
+    if (/transcribe|tts|audio|voice|whisper|realtime/.test(id)) return 'audio';
+    if (/image|dall-e|gpt-image/.test(id)) return 'image';
+    if (/video|sora/.test(id)) return 'video';
+    if (/gpt|chat|o1|o3|o4|codex/.test(id)) return 'text';
+    return 'other';
+  };
+  const modelCategoryLabels = { all: 'Todas as categorias', text: 'Texto e raciocínio', audio: 'Áudio e voz', image: 'Imagem', video: 'Vídeo', embeddings: 'Embeddings', moderation: 'Moderação', other: 'Outros / por identificar' };
+  const visibleOpenAIModels = modelLookup.models.filter(model => {
+    const matchesSearch = !modelSearch || String(model.id || '').toLowerCase().includes(modelSearch.toLowerCase()) || String(model.owned_by || '').toLowerCase().includes(modelSearch.toLowerCase());
+    const matchesCategory = modelCategory === 'all' || classifyModel(model.id) === modelCategory;
+    return matchesSearch && matchesCategory;
+  });
+  const toggleModelSelection = modelId => setSelectedModelIds(current => current.includes(modelId) ? current.filter(id => id !== modelId) : [...current, modelId]);
+
   const loadRemoteAi = async () => {
     if (!supabase || !isSupabaseConfigured) {
       setRemoteAi({ loading: false, error: 'Supabase não está configurado neste ambiente.', data: {}, diagnostics: null });
@@ -2928,12 +2951,30 @@ function Sistemas() {
                   {modelLookup.error && <p role="alert" style={{ color: '#fbbf24', fontSize: 12, lineHeight: 1.5, margin: 0 }}>{modelLookup.error}</p>}
                   {modelLookup.models.length > 0 && <>
                     <strong style={{ color: '#86efac' }}>{modelLookup.count} modelos devolvidos pela OpenAI</strong>
-                    <div style={{ display: 'grid', gap: 7, maxHeight: 520, overflowY: 'auto', paddingRight: 3 }}>
-                      {modelLookup.models.map(model => <article key={model.id} style={{ padding: 10, border: '1px solid #40536b', borderRadius: 9, background: '#102039', display: 'grid', gap: 4 }}>
-                        <strong style={{ overflowWrap: 'anywhere' }}>{model.id}</strong>
-                        <small style={{ color: '#cbd5e1' }}>Proprietário: {model.owned_by || 'Não informado'} · Criado: {model.created ? new Date(model.created * 1000).toLocaleDateString() : 'Não informado'}</small>
-                      </article>)}
+                    <p style={{ color: '#cbd5e1', fontSize: 12, margin: 0 }}>Classificação preliminar pelo nome do modelo. As capacidades e a compatibilidade ainda devem ser confirmadas antes do registo ou utilização.</p>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: 8 }}>
+                      <input aria-label="Pesquisar modelos" style={fieldStyle} value={modelSearch} onChange={event => setModelSearch(event.target.value)} placeholder="Pesquisar por nome ou proprietário" />
+                      <select aria-label="Filtrar categoria" style={fieldStyle} value={modelCategory} onChange={event => setModelCategory(event.target.value)}>{Object.entries(modelCategoryLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select>
                     </div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap', color: '#cbd5e1', fontSize: 12 }}>
+                      <span>{visibleOpenAIModels.length} modelo(s) nesta visualização</span>
+                      <span>{selectedModelIds.length} selecionado(s) localmente</span>
+                    </div>
+                    <div style={{ display: 'grid', gap: 7, maxHeight: 520, overflowY: 'auto', paddingRight: 3 }}>
+                      {visibleOpenAIModels.map(model => {
+                        const category = classifyModel(model.id);
+                        return <article key={model.id} style={{ padding: 10, border: selectedModelIds.includes(model.id) ? '1px solid #22c55e' : '1px solid #40536b', borderRadius: 9, background: '#102039', display: 'grid', gap: 6 }}>
+                          <label style={{ display: 'flex', alignItems: 'flex-start', gap: 8, cursor: 'pointer' }}>
+                            <input type="checkbox" checked={selectedModelIds.includes(model.id)} onChange={() => toggleModelSelection(model.id)} />
+                            <strong style={{ overflowWrap: 'anywhere' }}>{model.id}</strong>
+                          </label>
+                          <small style={{ color: '#86efac' }}>Categoria indicativa: {modelCategoryLabels[category]}</small>
+                          <small style={{ color: '#cbd5e1' }}>Proprietário: {model.owned_by || 'Não informado'} · Criado: {model.created ? new Date(model.created * 1000).toLocaleDateString() : 'Não informado'}</small>
+                        </article>;
+                      })}
+                      {visibleOpenAIModels.length === 0 && <p style={{ color: '#cbd5e1', fontSize: 13 }}>Nenhum modelo corresponde à pesquisa e ao filtro selecionados.</p>}
+                    </div>
+                    <p style={{ color: '#fbbf24', fontSize: 12, margin: 0 }}>A seleção é temporária nesta página. Ainda não grava, regista, ativa nem altera modelos no Supabase.</p>
                   </>}
                   {modelLookup.models.length === 0 && !modelLookup.error && <p style={{ color: '#cbd5e1', fontSize: 13, margin: 0 }}>Ainda não consultaste a lista de modelos disponíveis na OpenAI.</p>}
                   {remoteFeatureRows.length > 0 && <div style={{ marginTop: 8, borderTop: '1px solid #40536b', paddingTop: 10 }}>
