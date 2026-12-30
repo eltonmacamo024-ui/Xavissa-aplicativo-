@@ -2591,6 +2591,56 @@ function Sistemas() {
   });
   // Leitura da infraestrutura administrativa da IA. Nenhuma operação de escrita é executada aqui.
   const [remoteAi, setRemoteAi] = useState({ loading: true, error: '', data: {}, diagnostics: null });
+  const [providerTest, setProviderTest] = useState({ loadingId: null, results: {} });
+  const testProviderConnection = async provider => {
+    if (!provider?.id || provider.provider_code !== 'openai') {
+      setNotice('O teste de ligação está disponível nesta versão apenas para o fornecedor OpenAI.');
+      return;
+    }
+    if (!remoteAi.diagnostics?.authenticated || remoteAi.diagnostics?.primaryAdmin !== true) {
+      setNotice('É necessário iniciar sessão como Administrador Principal para testar o fornecedor.');
+      return;
+    }
+    setProviderTest(current => ({ ...current, loadingId: provider.id }));
+    setNotice('');
+    try {
+      const { data, error } = await supabase.functions.invoke('ai-admin', {
+        body: {
+          action: 'test_provider_connection',
+          provider_id: provider.id
+        }
+      });
+      if (error) {
+        let message = error.message || 'Não foi possível executar o teste.';
+        try {
+          const response = error.context;
+          if (response && typeof response.json === 'function') {
+            const payload = await response.json();
+            message = payload?.error || payload?.message || message;
+          }
+        } catch {}
+        setProviderTest(current => ({
+          ...current,
+          results: { ...current.results, [provider.id]: { success: false, message } }
+        }));
+      } else {
+        setProviderTest(current => ({
+          ...current,
+          results: { ...current.results, [provider.id]: data || { success: false, message: 'A função não devolveu um resultado.' } }
+        }));
+      }
+    } catch (error) {
+      setProviderTest(current => ({
+        ...current,
+        results: {
+          ...current.results,
+          [provider.id]: { success: false, message: error?.message || 'Erro inesperado ao testar a ligação.' }
+        }
+      }));
+    } finally {
+      setProviderTest(current => ({ ...current, loadingId: null }));
+    }
+  };
   const loadRemoteAi = async () => {
     if (!supabase || !isSupabaseConfigured) {
       setRemoteAi({ loading: false, error: 'Supabase não está configurado neste ambiente.', data: {}, diagnostics: null });
@@ -2817,7 +2867,21 @@ function Sistemas() {
               {['providers', 'models', 'agents', 'tools', 'agentTools', 'assignments', 'approvals', 'runs', 'usage'].some(key => Array.isArray(remoteAi.data[key])) && <p style={{ color: '#86efac', fontSize: 12, margin: '8px 0' }}>Ligação de leitura concluída parcialmente ou totalmente. Limite de 100 registos por tabela.</p>}
               {['providers', 'models', 'agents', 'associations', 'tools', 'costs', 'security', 'monitoring'].includes(screen.featureId) ? <div style={{ display: 'grid', gap: 8, marginTop: 10 }}>
                 <strong style={{ fontSize: 13 }}>Registos encontrados: {remoteFeatureRows.length}</strong>
-                {remoteFeatureRows.length ? remoteFeatureRows.map(row => <article key={row.id} style={{ padding: 10, border: '1px solid #40536b', borderRadius: 9, background: '#102039' }}><strong>{row.title}</strong><small style={{ display: 'block', marginTop: 4, color: '#cbd5e1', lineHeight: 1.45 }}>{row.meta}</small></article>) : <p style={{ color: '#cbd5e1', fontSize: 13, margin: 0 }}>Nenhum registo visível nesta tabela para a sessão atual, ou a consulta não foi autorizada.</p>}
+                {screen.featureId === 'providers' && (remoteAi.data.providers || []).length ? (remoteAi.data.providers || []).map(provider => {
+                  const result = providerTest.results[provider.id];
+                  const testing = providerTest.loadingId === provider.id;
+                  return <article key={provider.id} style={{ padding: 12, border: '1px solid #40536b', borderRadius: 9, background: '#102039', display: 'grid', gap: 9 }}>
+                    <div><strong>{provider.provider_name || provider.provider_code || 'Fornecedor'}</strong><small style={{ display: 'block', marginTop: 4, color: '#cbd5e1', lineHeight: 1.45 }}>{provider.provider_code || ''} · {provider.status || 'sem estado'} · {provider.api_base_url || 'endpoint não definido'}</small></div>
+                    {provider.provider_code === 'openai' && <button type="button" style={{ ...lightButton, justifySelf: 'start', opacity: testing ? 0.65 : 1 }} disabled={testing} onClick={() => testProviderConnection(provider)}>{testing ? 'A testar ligação...' : 'Testar ligação à OpenAI'}</button>}
+                    {result && <div role="status" style={{ padding: 10, borderRadius: 8, background: result.success ? '#123326' : '#3a2617', border: result.success ? '1px solid #16a34a' : '1px solid #d97706', color: '#f8fafc', fontSize: 12, lineHeight: 1.5 }}>
+                      <strong>{result.success ? 'Ligação confirmada' : 'Teste não confirmado'}</strong>
+                      <div>{result.message || result.error || 'Sem mensagem adicional.'}</div>
+                      {result.connection && <div>Conectividade: {result.connection}</div>}
+                      {result.authentication && <div>Autenticação: {result.authentication}</div>}
+                      {result.http_status && <div>HTTP: {result.http_status}</div>}
+                    </div>}
+                  </article>;
+                }) : remoteFeatureRows.length ? remoteFeatureRows.map(row => <article key={row.id} style={{ padding: 10, border: '1px solid #40536b', borderRadius: 9, background: '#102039' }}><strong>{row.title}</strong><small style={{ display: 'block', marginTop: 4, color: '#cbd5e1', lineHeight: 1.45 }}>{row.meta}</small></article>) : <p style={{ color: '#cbd5e1', fontSize: 13, margin: 0 }}>Nenhum registo visível nesta tabela para a sessão atual, ou a consulta não foi autorizada.</p>}
               </div> : <p style={{ color: '#cbd5e1', fontSize: 13, marginBottom: 0 }}>Esta área ainda não possui uma tabela administrativa de conhecimento ou configurações identificada no esquema consultado.</p>}
             </>}
           </div>}
