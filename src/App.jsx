@@ -2592,10 +2592,100 @@ function Sistemas() {
   // Leitura da infraestrutura administrativa da IA. Nenhuma operação de escrita é executada aqui.
   const [remoteAi, setRemoteAi] = useState({ loading: true, error: '', data: {}, diagnostics: null });
   const [providerTest, setProviderTest] = useState({ loadingId: null, results: {} });
+  const [providerFormOpen, setProviderFormOpen] = useState(false);
+  const [providerEditingId, setProviderEditingId] = useState(null);
+  const [providerForm, setProviderForm] = useState({ provider_code: '', provider_name: '', description: '', api_base_url: '', integration_type: 'api' });
+  const [providerCredentialDrafts, setProviderCredentialDrafts] = useState({});
+  const [providerCredentialStatus, setProviderCredentialStatus] = useState({});
+  const [providerBusy, setProviderBusy] = useState(false);
+  const [providerNotice, setProviderNotice] = useState({ type: '', message: '' });
   const [modelLookup, setModelLookup] = useState({ loading: false, providerId: null, error: '', models: [], count: 0 });
   const [modelSearch, setModelSearch] = useState('');
   const [modelCategory, setModelCategory] = useState('all');
   const [selectedModelIds, setSelectedModelIds] = useState([]);
+  const invokeAiAdmin = async payload => {
+    const { data, error } = await supabase.functions.invoke('ai-admin-', { body: payload });
+    if (error) {
+      let message = error.message || 'Não foi possível concluir a operação administrativa.';
+      try {
+        const response = error.context;
+        if (response && typeof response.json === 'function') {
+          const body = await response.json();
+          message = body?.error || body?.message || message;
+        }
+      } catch {}
+      throw new Error(message);
+    }
+    if (data?.success === false) throw new Error(data.error || data.message || 'A operação não foi confirmada.');
+    return data;
+  };
+  const requirePrimaryAdmin = () => {
+    if (!remoteAi.diagnostics?.authenticated || remoteAi.diagnostics?.primaryAdmin !== true) {
+      throw new Error('É necessário iniciar sessão como Administrador Principal para gerir fornecedores.');
+    }
+  };
+  const openProviderCreate = () => {
+    setProviderEditingId(null);
+    setProviderForm({ provider_code: '', provider_name: '', description: '', api_base_url: '', integration_type: 'api' });
+    setProviderNotice({ type: '', message: '' });
+    setProviderFormOpen(true);
+  };
+  const openProviderEdit = provider => {
+    setProviderEditingId(provider.id);
+    setProviderForm({ provider_code: provider.provider_code || '', provider_name: provider.provider_name || '', description: provider.description || '', api_base_url: provider.api_base_url || '', integration_type: provider.integration_type || 'api' });
+    setProviderNotice({ type: '', message: '' });
+    setProviderFormOpen(true);
+  };
+  const saveProvider = async event => {
+    event?.preventDefault?.();
+    try {
+      requirePrimaryAdmin();
+      const code = String(providerForm.provider_code || '').trim().toLowerCase();
+      const name = String(providerForm.provider_name || '').trim();
+      const endpoint = String(providerForm.api_base_url || '').trim();
+      if (!providerEditingId && !/^[a-z0-9_-]{2,40}$/.test(code)) throw new Error('Use um código de 2 a 40 caracteres: letras minúsculas, números, hífen ou underscore.');
+      if (name.length < 2 || name.length > 120) throw new Error('O nome deve ter entre 2 e 120 caracteres.');
+      if (!endpoint || !/^https:\/\//i.test(endpoint)) throw new Error('Indique um endpoint HTTPS válido.');
+      if ((providerForm.description || '').length > 500) throw new Error('A descrição não pode ultrapassar 500 caracteres.');
+      setProviderBusy(true);
+      setProviderNotice({ type: '', message: '' });
+      if (providerEditingId) {
+        await invokeAiAdmin({ action: 'update_provider', provider_id: providerEditingId, changes: { provider_name: name, description: providerForm.description.trim(), api_base_url: endpoint, integration_type: providerForm.integration_type } });
+      } else {
+        await invokeAiAdmin({ action: 'create_provider', provider_code: code, provider_name: name, description: providerForm.description.trim(), api_base_url: endpoint, integration_type: providerForm.integration_type });
+      }
+      await loadRemoteAi();
+      setProviderFormOpen(false);
+      setProviderNotice({ type: 'success', message: providerEditingId ? 'Dados do fornecedor atualizados.' : 'Fornecedor registado com estado inicial inativo.' });
+    } catch (error) {
+      setProviderNotice({ type: 'error', message: error?.message || 'Não foi possível guardar o fornecedor.' });
+    } finally { setProviderBusy(false); }
+  };
+  const loadProviderCredentialStatus = async provider => {
+    try {
+      requirePrimaryAdmin();
+      const data = await invokeAiAdmin({ action: 'get_provider_credential_status', provider_id: provider.id });
+      setProviderCredentialStatus(current => ({ ...current, [provider.id]: data?.credential || null }));
+    } catch (error) {
+      setProviderNotice({ type: 'error', message: error?.message || 'Não foi possível consultar o estado da credencial.' });
+    }
+  };
+  const saveProviderCredential = async provider => {
+    try {
+      requirePrimaryAdmin();
+      const apiKey = String(providerCredentialDrafts[provider.id] || '').trim();
+      if (apiKey.length < 10 || apiKey.length > 10000) throw new Error('A credencial deve conter entre 10 e 10000 caracteres.');
+      setProviderBusy(true);
+      setProviderNotice({ type: '', message: '' });
+      const existing = providerCredentialStatus[provider.id];
+      await invokeAiAdmin({ action: existing ? 'update_provider_credential' : 'save_provider_credential', provider_id: provider.id, api_key: apiKey });
+      setProviderCredentialDrafts(current => ({ ...current, [provider.id]: '' }));
+      await loadProviderCredentialStatus(provider);
+      setProviderNotice({ type: 'success', message: `Credencial ${existing ? 'atualizada' : 'guardada'} no Vault. O segredo não é apresentado novamente.` });
+    } catch (error) {
+      setProviderNotice({ type: 'error', message: error?.message || 'Não foi possível guardar a credencial.' });
+    } finally { setProviderBusy(false); }
+  };
   const testProviderConnection = async provider => {
     if (!provider?.id || provider.provider_code !== 'openai') {
       setNotice('O teste de ligação está disponível nesta versão apenas para o fornecedor OpenAI.');
@@ -2757,7 +2847,6 @@ function Sistemas() {
   const [agentForm, setAgentForm] = useState({ name: '', subtitle: '', description: '', instructions: '', model: '' });
   const [notice, setNotice] = useState('');
   const [approvalReasons, setApprovalReasons] = useState({});
-  const [approvalFilter, setApprovalFilter] = useState('pending');
   const [approvalAction, setApprovalAction] = useState({ requestId: null, decision: null });
   const [approvalError, setApprovalError] = useState('');
   const [approvalMessage, setApprovalMessage] = useState('');
@@ -2769,23 +2858,9 @@ function Sistemas() {
   const associationCount = agents.reduce((sum, agent) => sum + (agent.products || []).length, 0);
   const activeAgentCount = agents.filter(agent => agent.active).length;
   const reviewAiApproval = async (request, decision) => {
-    if (!supabase || !isSupabaseConfigured) {
-      setApprovalError('A ligação ao Supabase não está disponível neste ambiente.');
-      return;
-    }
-    let actorId = null;
-    try {
-      const [freshSession, freshPrimary] = await Promise.all([
-        supabase.auth.getSession(),
-        supabase.rpc('is_primary_admin')
-      ]);
-      actorId = freshSession?.data?.session?.user?.id || null;
-      if (freshSession?.error || freshPrimary?.error || !actorId || freshPrimary?.data !== true) {
-        setApprovalError('A sessão atual ou a condição de Administrador Principal não pôde ser confirmada. Atualize o painel e tente novamente.');
-        return;
-      }
-    } catch (error) {
-      setApprovalError(error?.message || 'Não foi possível confirmar a sessão e as permissões atuais.');
+    const actorId = remoteAi.diagnostics?.userId;
+    if (!remoteAi.diagnostics?.authenticated || remoteAi.diagnostics?.primaryAdmin !== true) {
+      setApprovalError('Apenas o Administrador Principal autenticado pode decidir estes pedidos.');
       return;
     }
     if (!request?.id || request.status !== 'pending') {
@@ -2846,10 +2921,6 @@ function Sistemas() {
       default: return [];
     }
   })();
-  const approvalRows = Array.isArray(remoteAi.data?.approvals) ? remoteAi.data.approvals : [];
-  const pendingApprovalRows = approvalRows.filter(row => row.status === 'pending');
-  const decidedApprovalRows = approvalRows.filter(row => row.status !== 'pending');
-  const visibleApprovalRows = approvalFilter === 'pending' ? pendingApprovalRows : approvalFilter === 'history' ? decidedApprovalRows : approvalRows;
   const cardBase = { borderRadius: 16, padding: 18, minWidth: 0, boxSizing: 'border-box', background: '#081326', color: '#f8fafc' };
   const greenBorder = '1px solid #16a34a';
   const orangeBorder = '1px solid #f59e0b';
@@ -3000,21 +3071,36 @@ function Sistemas() {
               {['providers', 'models', 'agents', 'tools', 'agentTools', 'assignments', 'approvals', 'runs', 'usage'].some(key => Array.isArray(remoteAi.data[key])) && <p style={{ color: '#86efac', fontSize: 12, margin: '8px 0' }}>Ligação de leitura concluída parcialmente ou totalmente. Limite de 100 registos por tabela.</p>}
               {['providers', 'models', 'agents', 'associations', 'tools', 'costs', 'security', 'monitoring'].includes(screen.featureId) ? <div style={{ display: 'grid', gap: 8, marginTop: 10 }}>
                 <strong style={{ fontSize: 13 }}>Registos encontrados: {remoteFeatureRows.length}</strong>
-                {screen.featureId === 'providers' && (remoteAi.data.providers || []).length ? (remoteAi.data.providers || []).map(provider => {
-                  const result = providerTest.results[provider.id];
-                  const testing = providerTest.loadingId === provider.id;
-                  return <article key={provider.id} style={{ padding: 12, border: '1px solid #40536b', borderRadius: 9, background: '#102039', display: 'grid', gap: 9 }}>
-                    <div><strong>{provider.provider_name || provider.provider_code || 'Fornecedor'}</strong><small style={{ display: 'block', marginTop: 4, color: '#cbd5e1', lineHeight: 1.45 }}>{provider.provider_code || ''} · {provider.status || 'sem estado'} · {provider.api_base_url || 'endpoint não definido'}</small></div>
-                    {provider.provider_code === 'openai' && <button type="button" style={{ ...lightButton, justifySelf: 'start', opacity: testing ? 0.65 : 1 }} disabled={testing} onClick={() => testProviderConnection(provider)}>{testing ? 'A testar ligação...' : 'Testar ligação à OpenAI'}</button>}
-                    {result && <div role="status" style={{ padding: 10, borderRadius: 8, background: result.success ? '#123326' : '#3a2617', border: result.success ? '1px solid #16a34a' : '1px solid #d97706', color: '#f8fafc', fontSize: 12, lineHeight: 1.5 }}>
-                      <strong>{result.success ? 'Ligação confirmada' : 'Teste não confirmado'}</strong>
-                      <div>{result.message || result.error || 'Sem mensagem adicional.'}</div>
-                      {result.connection && <div>Conectividade: {result.connection}</div>}
-                      {result.authentication && <div>Autenticação: {result.authentication}</div>}
-                      {result.http_status && <div>HTTP: {result.http_status}</div>}
-                    </div>}
-                  </article>;
-                }) : screen.featureId === 'models' ? <div style={{ display: 'grid', gap: 10 }}>
+                {screen.featureId === 'providers' ? <div style={{ display: 'grid', gap: 12 }}>
+                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between' }}>
+                    <div><strong>Cadastro e gestão de fornecedores</strong><p style={{ color: '#cbd5e1', fontSize: 12, margin: '4px 0 0' }}>Compatível com diferentes fornecedores e endpoints HTTPS. Novos registos começam sempre inativos.</p></div>
+                    <button type="button" style={primaryButton} onClick={openProviderCreate}>+ Registar fornecedor</button>
+                  </div>
+                  {providerNotice.message && <div role="status" style={{ padding: 10, borderRadius: 8, border: providerNotice.type === 'error' ? '1px solid #d97706' : '1px solid #16a34a', color: providerNotice.type === 'error' ? '#fbbf24' : '#86efac', background: '#102039' }}>{providerNotice.message}</div>}
+                  {providerFormOpen && <form onSubmit={saveProvider} style={{ display: 'grid', gap: 9, padding: 13, border: '1px solid #22c55e', borderRadius: 10, background: '#0b1a2d' }}>
+                    <strong>{providerEditingId ? 'Editar fornecedor' : 'Novo fornecedor'}</strong>
+                    {!providerEditingId && <label style={{ display: 'grid', gap: 5, color: '#cbd5e1', fontSize: 12 }}>Código único<input required maxLength={40} style={fieldStyle} value={providerForm.provider_code} onChange={e => setProviderForm(v => ({ ...v, provider_code: e.target.value.toLowerCase().replace(/[^a-z0-9_-]/g, '') }))} placeholder="ex.: anthropic, google, openai" /></label>}
+                    <label style={{ display: 'grid', gap: 5, color: '#cbd5e1', fontSize: 12 }}>Nome do fornecedor<input required maxLength={120} style={fieldStyle} value={providerForm.provider_name} onChange={e => setProviderForm(v => ({ ...v, provider_name: e.target.value }))} placeholder="Nome comercial" /></label>
+                    <label style={{ display: 'grid', gap: 5, color: '#cbd5e1', fontSize: 12 }}>Descrição<textarea maxLength={500} rows={2} style={fieldStyle} value={providerForm.description} onChange={e => setProviderForm(v => ({ ...v, description: e.target.value }))} placeholder="Descrição opcional" /></label>
+                    <label style={{ display: 'grid', gap: 5, color: '#cbd5e1', fontSize: 12 }}>Endpoint API HTTPS<input required type="url" style={fieldStyle} value={providerForm.api_base_url} onChange={e => setProviderForm(v => ({ ...v, api_base_url: e.target.value }))} placeholder="https://api.exemplo.com/v1" /></label>
+                    <label style={{ display: 'grid', gap: 5, color: '#cbd5e1', fontSize: 12 }}>Tipo de integração<select style={fieldStyle} value={providerForm.integration_type} onChange={e => setProviderForm(v => ({ ...v, integration_type: e.target.value }))}><option value="api">API</option><option value="compatible_api">API compatível</option><option value="custom">Personalizada</option></select></label>
+                    <p style={{ color: '#fbbf24', fontSize: 12, margin: 0 }}>O registo não ativa o fornecedor nem configura modelos. A ativação continua bloqueada até existir aprovação humana válida.</p>
+                    <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}><button type="submit" style={primaryButton} disabled={providerBusy}>{providerBusy ? 'A guardar...' : 'Guardar fornecedor'}</button><button type="button" style={lightButton} disabled={providerBusy} onClick={() => setProviderFormOpen(false)}>Cancelar</button></div>
+                  </form>}
+                  {(remoteAi.data.providers || []).length === 0 && <div style={{ padding: 14, border: '1px dashed #64748b', borderRadius: 10, color: '#cbd5e1' }}>Ainda não existem fornecedores registados. Use “Registar fornecedor” para adicionar um fornecedor real.</div>}
+                  {(remoteAi.data.providers || []).map(provider => {
+                    const result = providerTest.results[provider.id];
+                    const testing = providerTest.loadingId === provider.id;
+                    const credential = providerCredentialStatus[provider.id];
+                    return <article key={provider.id} style={{ padding: 13, border: '1px solid #40536b', borderRadius: 10, background: '#102039', display: 'grid', gap: 9 }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}><div><strong>{provider.provider_name || provider.provider_code || 'Fornecedor'}</strong><small style={{ display: 'block', marginTop: 4, color: '#cbd5e1', lineHeight: 1.5 }}>{provider.provider_code} · {provider.integration_type || 'api'} · {provider.status || 'sem estado'}</small><small style={{ display: 'block', color: '#94a3b8', overflowWrap: 'anywhere' }}>{provider.api_base_url || 'Endpoint não definido'}</small></div><button type="button" style={lightButton} onClick={() => openProviderEdit(provider)}>Editar</button></div>
+                      {provider.description && <p style={{ color: '#cbd5e1', fontSize: 12, margin: 0 }}>{provider.description}</p>}
+                      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}><button type="button" style={lightButton} onClick={() => loadProviderCredentialStatus(provider)}>Verificar credencial</button>{provider.provider_code === 'openai' && <button type="button" style={lightButton} disabled={testing} onClick={() => testProviderConnection(provider)}>{testing ? 'A testar...' : 'Testar ligação OpenAI'}</button>}</div>
+                      {credential !== undefined && <div style={{ padding: 10, borderRadius: 8, background: '#0b1a2d', border: '1px solid #40536b' }}><strong style={{ color: credential?.status === 'configured' ? '#86efac' : '#cbd5e1', fontSize: 12 }}>Credencial: {credential?.status || 'não configurada'}</strong><label style={{ display: 'grid', gap: 5, marginTop: 8, color: '#cbd5e1', fontSize: 12 }}> {credential ? 'Nova chave API (substitui a atual)' : 'Chave API'}<input type="password" autoComplete="new-password" spellCheck={false} style={fieldStyle} value={providerCredentialDrafts[provider.id] || ''} onChange={e => setProviderCredentialDrafts(v => ({ ...v, [provider.id]: e.target.value }))} placeholder="Introduza a chave. Nunca será exibida novamente." /></label><button type="button" style={{ ...primaryButton, marginTop: 8 }} disabled={providerBusy || !(providerCredentialDrafts[provider.id] || '').trim()} onClick={() => saveProviderCredential(provider)}>{providerBusy ? 'A guardar...' : credential ? 'Atualizar credencial no Vault' : 'Guardar credencial no Vault'}</button></div>}
+                      {result && <div role="status" style={{ padding: 10, borderRadius: 8, background: result.success ? '#123326' : '#3a2617', border: result.success ? '1px solid #16a34a' : '1px solid #d97706', color: '#f8fafc', fontSize: 12, lineHeight: 1.5 }}><strong>{result.success ? 'Ligação confirmada' : 'Teste não confirmado'}</strong><div>{result.message || result.error || 'Sem mensagem adicional.'}</div>{result.connection && <div>Conectividade: {result.connection}</div>}{result.authentication && <div>Autenticação: {result.authentication}</div>}{result.http_status && <div>HTTP: {result.http_status}</div>}</div>}
+                    </article>;
+                  })}
+                </div> : screen.featureId === 'models' ? <div style={{ display: 'grid', gap: 10 }}>
                   <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
                     <button type="button" style={{ ...primaryButton, opacity: modelLookup.loading ? 0.65 : 1 }} disabled={modelLookup.loading || remoteAi.loading} onClick={loadOpenAIModels}>
                       {modelLookup.loading ? 'A consultar modelos...' : 'Consultar modelos disponíveis na OpenAI'}
@@ -3054,48 +3140,34 @@ function Sistemas() {
                     <strong>Modelos já registados no Supabase: {remoteFeatureRows.length}</strong>
                     {remoteFeatureRows.map(row => <article key={row.id} style={{ padding: 9, marginTop: 7, border: '1px solid #40536b', borderRadius: 9, background: '#102039' }}><strong>{row.title}</strong><small style={{ display: 'block', marginTop: 4, color: '#cbd5e1' }}>{row.meta}</small></article>)}
                   </div>}
-                </div> : screen.featureId === 'security' ? <div style={{ display: 'grid', gap: 12 }}>
-                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 8 }}>
-                    {[{ label: 'Pendentes', value: pendingApprovalRows.length, color: '#fbbf24' }, { label: 'Decididos', value: decidedApprovalRows.length, color: '#86efac' }, { label: 'Total', value: approvalRows.length, color: '#e2e8f0' }].map(item => <div key={item.label} style={{ padding: 10, border: '1px solid #40536b', borderRadius: 9, background: '#102039', minWidth: 0 }}><small style={{ display: 'block', color: '#cbd5e1' }}>{item.label}</small><strong style={{ display: 'block', marginTop: 4, color: item.color, fontSize: 22 }}>{item.value}</strong></div>)}
-                  </div>
-                  <div style={{ display: 'flex', gap: 7, flexWrap: 'wrap' }}>
-                    {[{ id: 'pending', label: `Pendentes (${pendingApprovalRows.length})` }, { id: 'history', label: `Histórico (${decidedApprovalRows.length})` }, { id: 'all', label: 'Todos' }].map(tab => <button key={tab.id} type="button" onClick={() => setApprovalFilter(tab.id)} aria-pressed={approvalFilter === tab.id} style={{ ...lightButton, border: approvalFilter === tab.id ? '1px solid #22c55e' : lightButton.border, background: approvalFilter === tab.id ? '#14532d' : '#12213a', color: '#f8fafc' }}>{tab.label}</button>)}
-                  </div>
+                </div> : screen.featureId === 'security' ? <div style={{ display: 'grid', gap: 10 }}>
                   {approvalError && <p role="alert" style={{ color: '#fbbf24', margin: 0, fontSize: 12 }}>{approvalError}</p>}
                   {approvalMessage && <p role="status" style={{ color: '#86efac', margin: 0, fontSize: 12 }}>{approvalMessage}</p>}
-                  {remoteAi.error && <p role="status" style={{ color: '#fbbf24', margin: 0, fontSize: 12 }}>A consulta pode estar incompleta: {remoteAi.error}</p>}
-                  {visibleApprovalRows.length ? visibleApprovalRows.map(request => {
+                  {(remoteAi.data.approvals || []).length ? (remoteAi.data.approvals || []).map(request => {
                     const isPending = request.status === 'pending';
                     const isSelfRequest = Boolean(request.requested_by && request.requested_by === remoteAi.diagnostics?.userId);
-                    const canReview = remoteAi.diagnostics?.authenticated === true && remoteAi.diagnostics?.primaryAdmin === true && isPending && !isSelfRequest;
+                    const canReview = remoteAi.diagnostics?.authenticated && remoteAi.diagnostics?.primaryAdmin === true && isPending && !isSelfRequest;
                     const busy = approvalAction.requestId === request.id;
-                    return <article key={request.id} style={{ padding: 14, border: isPending ? '1px solid #d97706' : '1px solid #40536b', borderRadius: 12, background: '#102039', display: 'grid', gap: 9 }}>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8, flexWrap: 'wrap' }}>
-                        <div style={{ minWidth: 0 }}><strong style={{ overflowWrap: 'anywhere' }}>{request.operation_code || 'Pedido de aprovação'}</strong><small style={{ display: 'block', marginTop: 4, color: '#cbd5e1' }}>ID: {request.id}</small></div>
-                        <span style={{ fontSize: 11, fontWeight: 800, color: request.status === 'pending' ? '#fbbf24' : request.status === 'approved' ? '#86efac' : request.status === 'rejected' ? '#fca5a5' : '#cbd5e1', border: '1px solid currentColor', borderRadius: 20, padding: '4px 8px' }}>{request.status || 'sem estado'}</span>
+                    return <article key={request.id} style={{ padding: 12, border: '1px solid #40536b', borderRadius: 10, background: '#102039', display: 'grid', gap: 8 }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+                        <strong>{request.operation_code || 'Pedido de aprovação'}</strong>
+                        <span style={{ fontSize: 11, color: request.status === 'pending' ? '#fbbf24' : '#86efac' }}>{request.status || 'sem estado'}</span>
                       </div>
-                      <div style={{ color: '#e2e8f0', fontSize: 13, lineHeight: 1.55 }}>{request.operation_description || 'Sem descrição.'}</div>
-                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(145px, 1fr))', gap: 7, color: '#cbd5e1', fontSize: 12 }}>
-                        <div><strong>Risco:</strong> {request.risk_level || 'Não definido'}</div>
-                        <div><strong>Criado:</strong> {request.created_at ? new Date(request.created_at).toLocaleString() : 'Não disponível'}</div>
-                        <div><strong>Expira:</strong> {request.expires_at ? new Date(request.expires_at).toLocaleString() : 'Sem prazo definido'}</div>
-                        {!isPending && <div><strong>Decidido em:</strong> {request.reviewed_at ? new Date(request.reviewed_at).toLocaleString() : 'Data não disponível'}</div>}
-                        {!isPending && <div><strong>Responsável:</strong> {request.reviewed_by || 'Não identificado'}</div>}
-                      </div>
-                      {!isPending && <div style={{ padding: 10, borderRadius: 8, background: '#0b1930', color: '#cbd5e1', fontSize: 12 }}><strong>Justificação registada:</strong><p style={{ margin: '5px 0 0', whiteSpace: 'pre-wrap' }}>{request.review_reason || 'Não disponível no registo.'}</p></div>}
+                      <div style={{ color: '#e2e8f0', fontSize: 13, lineHeight: 1.5 }}>{request.operation_description || 'Sem descrição.'}</div>
+                      <small style={{ color: '#cbd5e1', lineHeight: 1.5 }}>Risco: {request.risk_level || 'não definido'} · Criado: {request.created_at ? new Date(request.created_at).toLocaleString() : 'data não disponível'}</small>
+                      {request.expires_at && <small style={{ color: '#cbd5e1' }}>Expira: {new Date(request.expires_at).toLocaleString()}</small>}
+                      {request.review_reason && <small style={{ color: '#cbd5e1' }}>Justificação registada: {request.review_reason}</small>}
                       {isPending && <>
-                        {isSelfRequest && <p style={{ color: '#fbbf24', margin: 0, fontSize: 12 }}>Bloqueado: o Administrador Principal não pode decidir um pedido criado pela própria sessão.</p>}
-                        {!remoteAi.diagnostics?.authenticated && <p style={{ color: '#fbbf24', margin: 0, fontSize: 12 }}>É necessária uma sessão autenticada para decidir este pedido.</p>}
-                        {remoteAi.diagnostics?.authenticated && remoteAi.diagnostics?.primaryAdmin !== true && <p style={{ color: '#fbbf24', margin: 0, fontSize: 12 }}>Apenas o Administrador Principal pode decidir este pedido.</p>}
-                        <label style={{ display: 'grid', gap: 6, color: '#e2e8f0', fontSize: 12, fontWeight: 700 }}>Justificação obrigatória<textarea aria-label={`Justificação da decisão ${request.id}`} value={approvalReasons[request.id] || ''} onChange={event => setApprovalReasons(current => ({ ...current, [request.id]: event.target.value }))} maxLength={2000} rows={3} placeholder="Explique a decisão (mínimo 5 e máximo 2000 caracteres)." style={{ ...fieldStyle, resize: 'vertical' }} disabled={!canReview || busy} /></label>
+                        {isSelfRequest && <small style={{ color: '#fbbf24' }}>Este pedido foi criado pela sessão atual e não pode ser decidido pelo próprio solicitante.</small>}
+                        <textarea aria-label={`Justificação da decisão ${request.id}`} value={approvalReasons[request.id] || ''} onChange={event => setApprovalReasons(current => ({ ...current, [request.id]: event.target.value }))} maxLength={2000} rows={3} placeholder="Justificação obrigatória para aprovar ou rejeitar (5 a 2000 caracteres)" style={{ ...fieldStyle, resize: 'vertical' }} disabled={!canReview || busy} />
                         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                           <button type="button" style={{ ...primaryButton, opacity: !canReview || busy ? 0.55 : 1 }} disabled={!canReview || busy} onClick={() => reviewAiApproval(request, 'approve')}>{busy && approvalAction.decision === 'approve' ? 'A aprovar...' : 'Aprovar pedido'}</button>
                           <button type="button" style={{ ...lightButton, border: '1px solid #d97706', opacity: !canReview || busy ? 0.55 : 1 }} disabled={!canReview || busy} onClick={() => reviewAiApproval(request, 'reject')}>{busy && approvalAction.decision === 'reject' ? 'A rejeitar...' : 'Rejeitar pedido'}</button>
                         </div>
                       </>}
                     </article>;
-                  }) : <div style={{ padding: 16, border: '1px dashed #64748b', borderRadius: 10, background: '#0b1930' }}><strong style={{ color: '#e2e8f0' }}>{approvalFilter === 'pending' ? 'Não existem pedidos pendentes.' : approvalFilter === 'history' ? 'Ainda não existem decisões no histórico.' : 'Ainda não existem pedidos de aprovação.'}</strong><p style={{ color: '#cbd5e1', fontSize: 12, lineHeight: 1.5, margin: '6px 0 0' }}>Esta área permanece disponível. Os pedidos aparecerão aqui quando forem registados na tabela administrativa do Supabase. Não são criados pedidos demonstrativos.</p></div>}
-                  <p style={{ color: '#fbbf24', fontSize: 12, margin: 0, lineHeight: 1.5 }}>A decisão apenas atualiza o pedido e o registo de auditoria. Não executa automaticamente a operação solicitada nem altera o estado dos fornecedores.</p>
+                  }) : <p style={{ color: '#cbd5e1', fontSize: 13, margin: 0 }}>Não existem pedidos de aprovação visíveis nesta sessão.</p>}
+                  <p style={{ color: '#fbbf24', fontSize: 12, margin: 0 }}>A decisão apenas atualiza o pedido e o registo de auditoria. Não executa automaticamente a operação solicitada nem altera o estado dos fornecedores.</p>
                 </div> : remoteFeatureRows.length ? remoteFeatureRows.map(row => <article key={row.id} style={{ padding: 10, border: '1px solid #40536b', borderRadius: 9, background: '#102039' }}><strong>{row.title}</strong><small style={{ display: 'block', marginTop: 4, color: '#cbd5e1', lineHeight: 1.45 }}>{row.meta}</small></article>) : <p style={{ color: '#cbd5e1', fontSize: 13, margin: 0 }}>Nenhum registo visível nesta tabela para a sessão atual, ou a consulta não foi autorizada.</p>}
               </div> : <p style={{ color: '#cbd5e1', fontSize: 13, marginBottom: 0 }}>Esta área ainda não possui uma tabela administrativa de conhecimento ou configurações identificada no esquema consultado.</p>}
             </>}
