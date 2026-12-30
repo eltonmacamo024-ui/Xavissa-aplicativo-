@@ -2590,13 +2590,28 @@ function Sistemas() {
     } catch { return defaultAgents; }
   });
   // Leitura da infraestrutura administrativa da IA. Nenhuma operação de escrita é executada aqui.
-  const [remoteAi, setRemoteAi] = useState({ loading: true, error: '', data: {} });
+  const [remoteAi, setRemoteAi] = useState({ loading: true, error: '', data: {}, diagnostics: null });
   const loadRemoteAi = async () => {
     if (!supabase || !isSupabaseConfigured) {
-      setRemoteAi({ loading: false, error: 'Supabase não está configurado neste ambiente.', data: {} });
+      setRemoteAi({ loading: false, error: 'Supabase não está configurado neste ambiente.', data: {}, diagnostics: null });
       return;
     }
     setRemoteAi(current => ({ ...current, loading: true, error: '' }));
+    const [sessionResult, primaryResult, platformResult] = await Promise.all([
+      supabase.auth.getSession(),
+      supabase.rpc('is_primary_admin'),
+      supabase.rpc('is_platform_admin')
+    ]);
+    const sessionUser = sessionResult?.data?.session?.user || null;
+    const diagnostics = {
+      authenticated: Boolean(sessionUser?.id),
+      userId: sessionUser?.id || null,
+      primaryAdmin: primaryResult?.error ? null : primaryResult?.data === true,
+      primaryAdminError: primaryResult?.error?.message || '',
+      platformAdmin: platformResult?.error ? null : platformResult?.data === true,
+      platformAdminError: platformResult?.error?.message || '',
+      sessionError: sessionResult?.error?.message || ''
+    };
     const sources = [
       ['providers', 'ai_providers'],
       ['models', 'ai_models'],
@@ -2623,7 +2638,7 @@ function Sistemas() {
       data[result.key] = result.data;
       if (result.error) errors.push(`${result.key}: ${result.error}`);
     });
-    setRemoteAi({ loading: false, error: errors.join(' | '), data });
+    setRemoteAi({ loading: false, error: errors.join(' | '), data, diagnostics });
   };
   useEffect(() => { loadRemoteAi(); }, []);
   const [screenStack, setScreenStack] = useState([{ type: 'home' }]);
@@ -2798,6 +2813,7 @@ function Sistemas() {
             </div>
             {remoteAi.loading ? <p style={{ color: '#cbd5e1', marginBottom: 0 }}>A consultar os dados autorizados...</p> : <>
               {remoteAi.error && <p role="status" style={{ color: '#fbbf24', fontSize: 12, lineHeight: 1.5 }}>Algumas consultas não foram concluídas: {remoteAi.error}. Os dados disponíveis continuam apresentados.</p>}
+              {remoteAi.diagnostics && <div style={{ margin: '10px 0', padding: 12, border: '1px solid #40536b', borderRadius: 10, background: '#102039' }}><strong style={{ color: '#86efac', fontSize: 13 }}>Diagnóstico da sessão atual</strong><div style={{ display: 'grid', gap: 6, marginTop: 8, fontSize: 12, color: '#e2e8f0' }}><div>Autenticação: <strong>{remoteAi.diagnostics.authenticated ? 'Ativa' : 'Não identificada'}</strong></div><div>UUID da sessão: <strong style={{ overflowWrap: 'anywhere' }}>{remoteAi.diagnostics.userId || 'Não disponível'}</strong></div><div>Administrador Principal: <strong>{remoteAi.diagnostics.primaryAdmin === null ? 'Erro na verificação' : remoteAi.diagnostics.primaryAdmin ? 'Sim' : 'Não'}</strong></div><div>Administrador da Plataforma: <strong>{remoteAi.diagnostics.platformAdmin === null ? 'Erro na verificação' : remoteAi.diagnostics.platformAdmin ? 'Sim' : 'Não'}</strong></div>{remoteAi.diagnostics.sessionError && <div style={{ color: '#fbbf24' }}>Sessão: {remoteAi.diagnostics.sessionError}</div>}{remoteAi.diagnostics.primaryAdminError && <div style={{ color: '#fbbf24' }}>Verificação Principal: {remoteAi.diagnostics.primaryAdminError}</div>}{remoteAi.diagnostics.platformAdminError && <div style={{ color: '#fbbf24' }}>Verificação Plataforma: {remoteAi.diagnostics.platformAdminError}</div>}</div></div>}
               {['providers', 'models', 'agents', 'tools', 'agentTools', 'assignments', 'approvals', 'runs', 'usage'].some(key => Array.isArray(remoteAi.data[key])) && <p style={{ color: '#86efac', fontSize: 12, margin: '8px 0' }}>Ligação de leitura concluída parcialmente ou totalmente. Limite de 100 registos por tabela.</p>}
               {['providers', 'models', 'agents', 'associations', 'tools', 'costs', 'security', 'monitoring'].includes(screen.featureId) ? <div style={{ display: 'grid', gap: 8, marginTop: 10 }}>
                 <strong style={{ fontSize: 13 }}>Registos encontrados: {remoteFeatureRows.length}</strong>
