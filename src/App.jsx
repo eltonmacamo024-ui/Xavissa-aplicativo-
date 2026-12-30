@@ -2604,7 +2604,8 @@ function Sistemas() {
     setProviderTest(current => ({ ...current, loadingId: provider.id }));
     setNotice('');
     try {
-      const { data, error } = await supabase.functions.invoke('ai-admin', {
+      const { data, error } = await supabase.functions.invoke('ai-admin-', {
+        method: 'POST',
         body: {
           action: 'test_provider_connection',
           provider_id: provider.id
