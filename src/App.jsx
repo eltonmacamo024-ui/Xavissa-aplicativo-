@@ -2589,6 +2589,43 @@ function Sistemas() {
       return Array.isArray(parsed) ? [...defaultAgents.map(base => parsed.find(a => a.id === base.id) || base), ...parsed.filter(a => !defaultAgents.some(base => base.id === a.id))] : defaultAgents;
     } catch { return defaultAgents; }
   });
+  // Leitura da infraestrutura administrativa da IA. Nenhuma operação de escrita é executada aqui.
+  const [remoteAi, setRemoteAi] = useState({ loading: true, error: '', data: {} });
+  const loadRemoteAi = async () => {
+    if (!supabase || !isSupabaseConfigured) {
+      setRemoteAi({ loading: false, error: 'Supabase não está configurado neste ambiente.', data: {} });
+      return;
+    }
+    setRemoteAi(current => ({ ...current, loading: true, error: '' }));
+    const sources = [
+      ['providers', 'ai_providers'],
+      ['models', 'ai_models'],
+      ['agents', 'ai_admin_agents'],
+      ['tools', 'ai_admin_tools'],
+      ['agentTools', 'ai_admin_agent_tools'],
+      ['assignments', 'ai_admin_agent_assignments'],
+      ['approvals', 'ai_admin_approval_requests'],
+      ['runs', 'ai_admin_agent_runs'],
+      ['usage', 'ai_admin_usage_logs'],
+      ['providerAudit', 'ai_provider_audit_logs']
+    ];
+    const results = await Promise.all(sources.map(async ([key, table]) => {
+      try {
+        const { data, error } = await supabase.from(table).select('*').limit(100);
+        return { key, data: data || [], error: error?.message || '' };
+      } catch (error) {
+        return { key, data: [], error: error?.message || 'Falha na consulta.' };
+      }
+    }));
+    const data = {};
+    const errors = [];
+    results.forEach(result => {
+      data[result.key] = result.data;
+      if (result.error) errors.push(`${result.key}: ${result.error}`);
+    });
+    setRemoteAi({ loading: false, error: errors.join(' | '), data });
+  };
+  useEffect(() => { loadRemoteAi(); }, []);
   const [screenStack, setScreenStack] = useState([{ type: 'home' }]);
   const [agentFormOpen, setAgentFormOpen] = useState(false);
   const [editingAgentId, setEditingAgentId] = useState(null);
@@ -2601,6 +2638,20 @@ function Sistemas() {
   const customAgentCount = agents.filter(agent => !agent.system).length;
   const associationCount = agents.reduce((sum, agent) => sum + (agent.products || []).length, 0);
   const activeAgentCount = agents.filter(agent => agent.active).length;
+  const remoteFeatureRows = (() => {
+    const data = remoteAi.data || {};
+    switch (screen.featureId) {
+      case 'providers': return (data.providers || []).map(row => ({ id: row.id, title: row.provider_name || row.provider_code || 'Fornecedor', meta: `${row.provider_code || ''} · ${row.status || 'sem estado'}` }));
+      case 'models': return (data.models || []).map(row => ({ id: row.id, title: row.model_name || row.model_code || 'Modelo', meta: `${row.model_code || ''} · ${row.status || 'sem estado'}` }));
+      case 'agents': return (data.agents || []).map(row => ({ id: row.id, title: row.name || row.agent_code || 'Agente', meta: `${row.agent_code || ''} · ${row.status || 'sem estado'} · ${row.autonomy_level || 'autonomia não definida'}` }));
+      case 'associations': return (data.assignments || []).map(row => ({ id: row.id, title: row.system_code || 'Sistema', meta: `${row.module_code || 'Todos os módulos'} · ${row.assignment_type || 'associação'} · ${row.is_enabled ? 'Ativa' : 'Inativa'}` }));
+      case 'tools': return (data.tools || []).map(row => ({ id: row.id, title: row.tool_name || row.tool_code || 'Ferramenta', meta: `${row.category || ''} · ${row.risk_level || 'risco não definido'} · ${row.status || 'sem estado'}` }));
+      case 'costs': return (data.usage || []).map(row => ({ id: row.id, title: `${row.total_tokens ?? 0} tokens`, meta: `${row.total_cost ?? 0} ${row.currency_code || 'USD'} · ${row.request_status || 'sem estado'}` }));
+      case 'security': return (data.approvals || []).map(row => ({ id: row.id, title: row.operation_code || 'Pedido de aprovação', meta: `${row.risk_level || 'risco não definido'} · ${row.status || 'sem estado'}` }));
+      case 'monitoring': return (data.runs || []).map(row => ({ id: row.id, title: row.task_type || 'Execução', meta: `${row.status || 'sem estado'} · ${row.created_at ? new Date(row.created_at).toLocaleString() : 'data não disponível'}` }));
+      default: return [];
+    }
+  })();
   const cardBase = { borderRadius: 16, padding: 18, minWidth: 0, boxSizing: 'border-box', background: '#081326', color: '#f8fafc' };
   const greenBorder = '1px solid #16a34a';
   const orangeBorder = '1px solid #f59e0b';
@@ -2740,6 +2791,20 @@ function Sistemas() {
         <section style={{ ...cardBase, border: selectedAiFeature ? greenBorder : orangeBorder }}>
           <WindowHeader title={currentTitle} subtitle={selectedAiFeature?.description || selectedSystemFeature?.description} />
           <p style={{ color: '#e2e8f0', lineHeight: 1.6 }}>{selectedAiFeature?.detail || selectedSystemFeature?.detail}</p>
+          {screen.type === 'aiFeature' && <div style={{ margin: '14px 0', padding: 14, border: '1px solid #36516c', borderRadius: 12, background: '#0c1b30' }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
+              <div><strong style={{ color: '#86efac' }}>Dados administrativos do Supabase</strong><p style={{ margin: '5px 0 0', color: '#cbd5e1', fontSize: 12 }}>Consulta de leitura. Os rascunhos locais e os registos remotos permanecem separados.</p></div>
+              <button type="button" style={lightButton} onClick={loadRemoteAi}><RefreshCw size={14} style={{ verticalAlign: 'middle', marginRight: 6 }} />Atualizar</button>
+            </div>
+            {remoteAi.loading ? <p style={{ color: '#cbd5e1', marginBottom: 0 }}>A consultar os dados autorizados...</p> : <>
+              {remoteAi.error && <p role="status" style={{ color: '#fbbf24', fontSize: 12, lineHeight: 1.5 }}>Algumas consultas não foram concluídas: {remoteAi.error}. Os dados disponíveis continuam apresentados.</p>}
+              {['providers', 'models', 'agents', 'tools', 'agentTools', 'assignments', 'approvals', 'runs', 'usage'].some(key => Array.isArray(remoteAi.data[key])) && <p style={{ color: '#86efac', fontSize: 12, margin: '8px 0' }}>Ligação de leitura concluída parcialmente ou totalmente. Limite de 100 registos por tabela.</p>}
+              {['providers', 'models', 'agents', 'associations', 'tools', 'costs', 'security', 'monitoring'].includes(screen.featureId) ? <div style={{ display: 'grid', gap: 8, marginTop: 10 }}>
+                <strong style={{ fontSize: 13 }}>Registos encontrados: {remoteFeatureRows.length}</strong>
+                {remoteFeatureRows.length ? remoteFeatureRows.map(row => <article key={row.id} style={{ padding: 10, border: '1px solid #40536b', borderRadius: 9, background: '#102039' }}><strong>{row.title}</strong><small style={{ display: 'block', marginTop: 4, color: '#cbd5e1', lineHeight: 1.45 }}>{row.meta}</small></article>) : <p style={{ color: '#cbd5e1', fontSize: 13, margin: 0 }}>Nenhum registo visível nesta tabela para a sessão atual, ou a consulta não foi autorizada.</p>}
+              </div> : <p style={{ color: '#cbd5e1', fontSize: 13, marginBottom: 0 }}>Esta área ainda não possui uma tabela administrativa de conhecimento ou configurações identificada no esquema consultado.</p>}
+            </>}
+          </div>}
           {screen.type === 'aiFeature' && screen.featureId === 'agents' ? <>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap', margin: '18px 0 12px' }}><h3 style={{ margin: 0 }}>Agentes administrativos ({agents.length})</h3><button type="button" style={primaryButton} onClick={openNewAgent}>+ Criar agente</button></div>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: 10 }}>
@@ -2770,7 +2835,7 @@ function Sistemas() {
         </form>
       )}
       {notice && <div role="status" style={{ padding: 12, borderRadius: 9, background: '#102d22', border: greenBorder, color: '#bbf7d0' }}>{notice}</div>}
-      <p style={{ color: '#94a3b8', fontSize: 11, margin: 0 }}>Os rascunhos de agentes e associações são guardados apenas neste navegador. Os indicadores apresentados são locais/demonstrativos. A sincronização Supabase, publicação e execução real dos agentes ainda requerem integração e políticas de autorização.</p>
+      <p style={{ color: '#94a3b8', fontSize: 11, margin: 0 }}>A leitura administrativa do Supabase está preparada nesta versão. Os quatro agentes predefinidos e os rascunhos continuam locais e separados dos agentes remotos. Esta fase não executa INSERT, UPDATE, DELETE, operações Vault, aprovações, publicações nem execuções de agentes.</p>
     </section>
   );
 }
