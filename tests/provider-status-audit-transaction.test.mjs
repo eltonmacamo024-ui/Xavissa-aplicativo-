@@ -22,7 +22,7 @@ test("atomic migration updates provider and inserts audit in one database functi
   assert.match(migration, /security definer/);
   assert.match(migration, /p_status is null or p_status not in/);
   assert.match(migration, /for update/);
-  assert.match(migration, /update public\\.ai_providers as ap[\\s\\S]*returning ap\\.updated_at into v_updated_at/);
+  assert.match(migration, /update public\.ai_providers as ap[\s\S]*returning ap\.updated_at into v_updated_at/);
   assert.match(migration, /update public\.ai_providers/);
   assert.match(migration, /insert into public\.ai_provider_audit_logs/);
   assert.match(migration, /platform_administrators/);
