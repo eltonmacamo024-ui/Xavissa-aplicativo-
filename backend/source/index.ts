@@ -9,13 +9,6 @@ const SUPABASE_ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY")!;
 const SUPABASE_SERVICE_ROLE_KEY =
   Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 
-const ALLOWED_ORIGINS = [
-  "https://xavissa-aplicativo-tp8q-cp49xpcvr-er-admin1.vercel.app",
-  "https://xavissa-aplicativo-tp8q-iz9cgq9pw-er-admin1.vercel.app",
-  "https://xavissa-aplicativo-tp8q-dusoctz7z-er-admin1.vercel.app",
-  "https://xavissa-aplicativo-tp8q.vercel.app",
-];
-
 const UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -188,6 +181,43 @@ async function testModelInference(
   if (provider.api_base_url !== adapter.canonicalBaseUrl) return response({ error: "O endereço API configurado não corresponde ao endpoint autorizado." }, 400, origin);
   const credentialResult = await getProviderCredential(adminClient, providerId, origin, "connection");
   if (credentialResult.errorResponse) return credentialResult.errorResponse;
+
+  // Confirm the requested model is actually exposed by this provider credential.
+  const catalogueController = new AbortController();
+  const catalogueTimeout = setTimeout(() => catalogueController.abort(), 15000);
+  try {
+    const catalogue = await fetchAllModelPages({
+      providerCode: adapter.code,
+      modelsUrl: adapter.modelsUrl,
+      maxPages: 10,
+      maxItems: 10000,
+      fetchPage: async (pageUrl: string) => {
+        const pageResponse = await fetch(pageUrl, {
+          method: "GET",
+          headers: { ...adapter.authHeaders(credentialResult.apiKey!), Accept: "application/json" },
+          signal: catalogueController.signal,
+          redirect: "error",
+        });
+        if (!pageResponse.ok) {
+          const status = pageResponse.status;
+          await pageResponse.body?.cancel();
+          return { ok: false, status, payload: null };
+        }
+        return { ok: true, status: pageResponse.status, payload: await pageResponse.json() };
+      },
+    });
+    if ("error" in catalogue) {
+      return response({ error: "Não foi possível validar o modelo no catálogo do fornecedor.", http_status: catalogue.status }, 502, origin);
+    }
+    if (!catalogue.items.some((item: any) => item.id === modelId)) {
+      return response({ error: "O modelo seleccionado não consta do catálogo disponível para esta credencial." }, 400, origin);
+    }
+  } catch {
+    return response({ error: "Falha ao validar o modelo no catálogo do fornecedor." }, 502, origin);
+  } finally {
+    clearTimeout(catalogueTimeout);
+  }
+
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 45000);
   let result: Record<string, unknown>;
