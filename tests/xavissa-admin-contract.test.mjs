@@ -8,6 +8,7 @@ import {
   validUuid,
   validSecret,
 } from "../backend/source/policy.mjs";
+import { buildModelPageUrl, getNextModelPageCursor, fetchAllModelPages } from "../backend/source/model-pagination.mjs";
 
 const backend = await readFile(new URL("../backend/source/index.ts", import.meta.url), "utf8");
 const frontend = await readFile(new URL("../frontend/App_XAVISSA_Fornecedores_Multiplos.jsx", import.meta.url), "utf8");
@@ -78,4 +79,61 @@ test("frontend invokes the administrative edge function and supported actions", 
   assert.ok(frontendActions.length > 0);
   for (const action of new Set(frontendActions)) assert.ok(backendActions.includes(action), `backend missing action: ${action}`);
   assert.match(frontend, /functions\.invoke\(['"]ai-admin-['"]/);
+});
+
+
+test("provider pagination builds the documented cursor parameters", () => {
+  const openai = new URL(buildModelPageUrl("openai", "https://api.openai.com/v1/models", "m_2"));
+  assert.equal(openai.searchParams.get("after"), "m_2");
+  assert.equal(openai.searchParams.get("limit"), "1000");
+  const anthropic = new URL(buildModelPageUrl("anthropic", "https://api.anthropic.com/v1/models?limit=1000", "claude-2"));
+  assert.equal(anthropic.searchParams.get("after_id"), "claude-2");
+  const google = new URL(buildModelPageUrl("google", "https://generativelanguage.googleapis.com/v1beta/models", "next-token"));
+  assert.equal(google.searchParams.get("pageToken"), "next-token");
+  assert.equal(google.searchParams.get("pageSize"), "1000");
+});
+
+test("provider pagination reads each provider's next cursor", () => {
+  assert.equal(getNextModelPageCursor("openai", { has_more: true, last_id: "m2" }), "m2");
+  assert.equal(getNextModelPageCursor("anthropic", { has_more: true, last_id: "c2" }), "c2");
+  assert.equal(getNextModelPageCursor("google", { nextPageToken: "g2" }), "g2");
+  assert.equal(getNextModelPageCursor("google", {}), null);
+  assert.throws(() => getNextModelPageCursor("openai", { has_more: true }), /cursor/i);
+});
+
+test("model pagination fetches all pages, removes duplicates and reports limits", async () => {
+  const calls = [];
+  const pages = [
+    { ok: true, status: 200, payload: { data: [{ id: "m1" }, { id: "m2" }], has_more: true, last_id: "m2" } },
+    { ok: true, status: 200, payload: { data: [{ id: "m2" }, { id: "m3" }], has_more: false, last_id: "m3" } },
+  ];
+  const result = await fetchAllModelPages({
+    providerCode: "openai",
+    modelsUrl: "https://api.openai.com/v1/models",
+    fetchPage: async url => { calls.push(url); return pages.shift(); },
+  });
+  assert.deepEqual(result.items.map(item => item.id), ["m1", "m2", "m3"]);
+  assert.equal(result.pagesFetched, 2);
+  assert.equal(result.truncated, false);
+  assert.equal(calls.length, 2);
+});
+
+test("model pagination stops safely on repeated cursors and configured limits", async () => {
+  let count = 0;
+  await assert.rejects(() => fetchAllModelPages({
+    providerCode: "openai",
+    modelsUrl: "https://api.openai.com/v1/models",
+    fetchPage: async () => {
+      count += 1;
+      return { ok: true, status: 200, payload: { data: [{ id: "m" + count }], has_more: true, last_id: "same" } };
+    },
+  }), /repeated/i);
+  const limited = await fetchAllModelPages({
+    providerCode: "openai",
+    modelsUrl: "https://api.openai.com/v1/models",
+    maxPages: 1,
+    fetchPage: async () => ({ ok: true, status: 200, payload: { data: [{ id: "m1" }], has_more: true, last_id: "m1" } }),
+  });
+  assert.equal(limited.truncated, true);
+  assert.equal(limited.pagesFetched, 1);
 });
