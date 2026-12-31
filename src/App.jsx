@@ -3124,22 +3124,34 @@ function Sistemas() {
                     </article>;
                   })}
                 </div> : screen.featureId === 'model-lab' ? <div style={{ display: 'grid', gap: 10 }}>
-                    <section style={{ display: 'grid', gap: 9, padding: 12, border: '1px solid #0ea5e9', borderRadius: 10, background: '#0b1d33' }}>
-                      <strong>Teste real de inferência</strong>
-                      <small style={{ color: '#cbd5e1' }}>Envia uma mensagem à API do modelo seleccionado. Isto não cria nem activa agentes.</small>
-                      <select aria-label="Modelo para testar" style={fieldStyle} value={modelTest.modelId} onChange={event => setModelTest(current => ({ ...current, modelId: event.target.value, result: null, error: '' }))}>
-                        <option value="">Seleccionar modelo</option>
-                        {modelLookup.models.filter(model => classifyModel(model.id) === 'text').map(model => <option key={model.id} value={model.id}>{model.id}</option>)}
-                      </select>
-                      <textarea aria-label="Mensagem de teste ao modelo" style={{ ...fieldStyle, minHeight: 100, resize: 'vertical' }} maxLength={4000} value={modelTest.prompt} onChange={event => setModelTest(current => ({ ...current, prompt: event.target.value, result: null, error: '' }))} />
-                      <button type="button" style={{ ...primaryButton, opacity: modelTest.loading ? 0.65 : 1 }} disabled={modelTest.loading || modelLookup.models.length === 0} onClick={runModelInferenceTest}>{modelTest.loading ? 'A testar modelo...' : 'Executar teste real'}</button>
-                      {modelTest.error && <p role="alert" style={{ color: '#fbbf24', margin: 0, fontSize: 12 }}>{modelTest.error}</p>}
-                      {modelTest.result && <article style={{ display: 'grid', gap: 7, padding: 10, borderRadius: 8, background: '#102039', border: modelTest.result.success ? '1px solid #16a34a' : '1px solid #d97706' }}>
-                        <strong>{modelTest.result.success ? 'Resposta recebida do modelo' : 'Teste não concluído'}</strong>
-                        {modelTest.result.response && <p style={{ whiteSpace: 'pre-wrap', margin: 0, lineHeight: 1.5 }}>{modelTest.result.response}</p>}
-                        {modelTest.result.error && <p style={{ margin: 0, color: '#fbbf24' }}>{modelTest.result.error}</p>}
-                        <small style={{ color: '#cbd5e1' }}>Modelo: {modelTest.result.model || modelTest.modelId} · HTTP: {modelTest.result.http_status || 'N/D'} · Auditoria: {modelTest.result.audit_recorded ? 'registada' : 'não confirmada'}</small>
-                        {modelTest.result.usage && <small style={{ color: '#cbd5e1' }}>Utilização: {JSON.stringify(modelTest.result.usage)}</small>}
+                    <section style={{ display: 'grid', gap: 10, padding: 12, width: '100%', maxWidth: '100%', minWidth: 0, boxSizing: 'border-box', overflow: 'hidden', border: '1px solid #0ea5e9', borderRadius: 10, background: '#0b1d33' }}>
+                      <strong>Laboratório de IA · diagnóstico em três níveis</strong>
+                      <div style={{ display: 'grid', gap: 7, color: '#cbd5e1', fontSize: 12, lineHeight: 1.5 }}>
+                        <div><strong style={{ color: '#86efac' }}>1. Conectividade:</strong> confirma se a XAVISSA alcança o fornecedor.</div>
+                        <div><strong style={{ color: '#86efac' }}>2. Integração:</strong> confirma autenticação, permissões e comunicação com a Edge Function.</div>
+                        <div><strong style={{ color: '#86efac' }}>3. Inferência real:</strong> só fica confirmada quando o modelo devolve uma resposta. Pode depender de quota ou créditos do fornecedor.</div>
+                      </div>
+                      <div style={{ display: 'grid', gap: 9, minWidth: 0, width: '100%' }}>
+                        <label style={{ display: 'grid', gap: 5, minWidth: 0, color: '#cbd5e1', fontSize: 12 }}>Modelo de texto disponível no catálogo
+                          <select aria-label="Modelo para testar" style={{ ...fieldStyle, minWidth: 0, maxWidth: '100%' }} value={modelTest.modelId} onChange={event => setModelTest(current => ({ ...current, modelId: event.target.value, result: null, error: '' }))}>
+                            <option value="">Seleccionar modelo</option>
+                            {modelLookup.models.filter(model => classifyModel(model.id) === 'text').map(model => <option key={model.id} value={model.id}>{model.id}</option>)}
+                          </select>
+                        </label>
+                        <label style={{ display: 'grid', gap: 5, minWidth: 0, color: '#cbd5e1', fontSize: 12 }}>Mensagem para o modelo
+                          <textarea aria-label="Mensagem de teste ao modelo" style={{ ...fieldStyle, minHeight: 110, minWidth: 0, maxWidth: '100%', resize: 'vertical', overflowWrap: 'anywhere' }} maxLength={4000} value={modelTest.prompt} onChange={event => setModelTest(current => ({ ...current, prompt: event.target.value, result: null, error: '' }))} />
+                        </label>
+                        <button type="button" style={{ ...primaryButton, width: '100%', maxWidth: '100%', boxSizing: 'border-box', whiteSpace: 'normal', overflowWrap: 'anywhere', opacity: modelTest.loading ? 0.65 : 1 }} disabled={modelTest.loading || modelLookup.models.length === 0} onClick={runModelInferenceTest}>{modelTest.loading ? 'A testar modelo...' : 'Executar teste real'}</button>
+                      </div>
+                      {modelTest.error && <p role="alert" style={{ color: '#fbbf24', margin: 0, fontSize: 12, overflowWrap: 'anywhere' }}>{modelTest.error}</p>}
+                      {modelTest.result && <article style={{ display: 'grid', gap: 8, minWidth: 0, width: '100%', maxWidth: '100%', boxSizing: 'border-box', overflow: 'hidden', padding: 10, borderRadius: 8, background: '#102039', border: modelTest.result.success ? '1px solid #16a34a' : '1px solid #d97706' }}>
+                        <strong>{modelTest.result.success ? 'Inferência real concluída' : Number(modelTest.result.http_status) === 429 ? 'Inferência não executada · quota ou créditos indisponíveis' : 'Teste de inferência não concluído'}</strong>
+                        {modelTest.result.success && <p style={{ margin: 0, color: '#86efac', fontSize: 12 }}>O fornecedor devolveu uma resposta real. A integração e a inferência estão confirmadas para este pedido.</p>}
+                        {!modelTest.result.success && Number(modelTest.result.http_status) === 429 && <p style={{ margin: 0, color: '#fbbf24', fontSize: 12, lineHeight: 1.5 }}>A chamada chegou ao fornecedor, mas foi recusada por limite de utilização ou falta de créditos. Isto confirma o percurso de comunicação, não a capacidade de gerar uma resposta. Não foi efectuado qualquer pagamento.</p>}
+                        {modelTest.result.response && <p style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', margin: 0, lineHeight: 1.5 }}>{modelTest.result.response}</p>}
+                        {modelTest.result.error && <p style={{ margin: 0, color: '#fbbf24', overflowWrap: 'anywhere' }}>{modelTest.result.error}</p>}
+                        <small style={{ color: '#cbd5e1', overflowWrap: 'anywhere' }}>Modelo: {modelTest.result.model || modelTest.modelId} · HTTP: {modelTest.result.http_status || 'N/D'} · Auditoria: {modelTest.result.audit_recorded ? 'registada' : 'não confirmada'}</small>
+                        {modelTest.result.usage && <small style={{ color: '#cbd5e1', overflowWrap: 'anywhere' }}>Utilização: {JSON.stringify(modelTest.result.usage)}</small>}
                       </article>}
                     </section>
                 </div> : screen.featureId === 'models' ? <div style={{ display: 'grid', gap: 10 }}>
