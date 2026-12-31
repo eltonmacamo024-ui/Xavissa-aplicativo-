@@ -2654,14 +2654,17 @@ function Sistemas() {
       if ((providerForm.description || '').length > 500) throw new Error('A descrição não pode ultrapassar 500 caracteres.');
       setProviderBusy(true);
       setProviderNotice({ type: '', message: '' });
-      if (providerEditingId) {
-        await invokeAiAdmin({ action: 'update_provider', provider_id: providerEditingId, changes: { provider_name: name, description: providerForm.description.trim(), api_base_url: endpoint, integration_type: providerForm.integration_type } });
-      } else {
-        await invokeAiAdmin({ action: 'create_provider', provider_code: code, provider_name: name, description: providerForm.description.trim(), api_base_url: endpoint, integration_type: providerForm.integration_type });
-      }
+      const writeResult = providerEditingId
+        ? await invokeAiAdmin({ action: 'update_provider', provider_id: providerEditingId, changes: { provider_name: name, description: providerForm.description.trim(), api_base_url: endpoint, integration_type: providerForm.integration_type } })
+        : await invokeAiAdmin({ action: 'create_provider', provider_code: code, provider_name: name, description: providerForm.description.trim(), api_base_url: endpoint, integration_type: providerForm.integration_type });
       await loadRemoteAi();
       setProviderFormOpen(false);
-      setProviderNotice({ type: 'success', message: providerEditingId ? 'Dados do fornecedor atualizados.' : 'Fornecedor registado com estado inicial inativo.' });
+      setProviderNotice({
+        type: writeResult?.audit_recorded === false ? 'warning' : 'success',
+        message: writeResult?.audit_recorded === false
+          ? 'A operação foi concluída, mas o registo de auditoria falhou e requer revisão.'
+          : providerEditingId ? 'Dados do fornecedor atualizados.' : 'Fornecedor registado com estado inicial inativo.'
+      });
     } catch (error) {
       setProviderNotice({ type: 'error', message: error?.message || 'Não foi possível guardar o fornecedor.' });
     } finally { setProviderBusy(false); }
@@ -2671,8 +2674,10 @@ function Sistemas() {
       requirePrimaryAdmin();
       const data = await invokeAiAdmin({ action: 'get_provider_credential_status', provider_id: provider.id });
       setProviderCredentialStatus(current => ({ ...current, [provider.id]: data?.credential || null }));
+      return true;
     } catch (error) {
       setProviderNotice({ type: 'error', message: error?.message || 'Não foi possível consultar o estado da credencial.' });
+      return false;
     }
   };
   const saveProviderCredential = async provider => {
@@ -2683,10 +2688,18 @@ function Sistemas() {
       setProviderBusy(true);
       setProviderNotice({ type: '', message: '' });
       const existing = providerCredentialStatus[provider.id];
-      await invokeAiAdmin({ action: existing ? 'update_provider_credential' : 'save_provider_credential', provider_id: provider.id, api_key: apiKey });
+      const writeResult = await invokeAiAdmin({ action: existing ? 'update_provider_credential' : 'save_provider_credential', provider_id: provider.id, api_key: apiKey });
       setProviderCredentialDrafts(current => ({ ...current, [provider.id]: '' }));
-      await loadProviderCredentialStatus(provider);
-      setProviderNotice({ type: 'success', message: `Credencial ${existing ? 'atualizada' : 'guardada'} no Vault. O segredo não é apresentado novamente.` });
+      const statusConfirmed = await loadProviderCredentialStatus(provider);
+      const warnings = [];
+      if (writeResult?.audit_recorded === false) warnings.push('A operação foi concluída, mas o registo de auditoria falhou e requer revisão.');
+      if (!statusConfirmed) warnings.push('A credencial foi guardada, mas não foi possível confirmar o estado actualizado. Não repita a gravação sem verificar primeiro.');
+      setProviderNotice({
+        type: warnings.length ? 'warning' : 'success',
+        message: warnings.length
+          ? warnings.join(' ')
+          : `Credencial ${existing ? 'atualizada' : 'guardada'} no Vault. O segredo não é apresentado novamente.`
+      });
     } catch (error) {
       setProviderNotice({ type: 'error', message: error?.message || 'Não foi possível guardar a credencial.' });
     } finally { setProviderBusy(false); }
