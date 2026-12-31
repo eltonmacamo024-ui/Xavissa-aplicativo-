@@ -52,9 +52,7 @@ grant select, insert, update, delete on public.ai_providers, public.ai_provider_
 grant select on public.platform_administrators to postgres;
 
 create schema if not exists auth;
-create function auth.uid() returns uuid language sql stable as $
-  select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid
-$;
+create function auth.uid() returns uuid language sql stable as 'select nullif(current_setting(''request.jwt.claim.sub'', true), '''')::uuid';
 grant usage on schema auth to authenticated;
 grant execute on function auth.uid() to authenticated, postgres;
 
