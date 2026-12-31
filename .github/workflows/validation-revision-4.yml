@@ -1,0 +1,58 @@
+name: Validation Revision 4
+
+on:
+  push:
+    branches:
+      - validation/deno-revision-4
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  frontend-build:
+    name: Frontend build and supplier component resolution
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+      - name: Build main frontend
+        run: npm run build
+      - name: Validate supplier component imports
+        run: npx esbuild frontend/App_XAVISSA_Fornecedores_Multiplos.jsx --bundle --platform=browser --format=esm --outfile=/tmp/xavissa-supplier-component.js
+
+  contract-tests:
+    name: Offline admin security and frontend contract tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Run contract tests
+        run: node --test tests/*.test.mjs
+
+  deno-check:
+    name: Deno backend type check
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Deno
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Install Deno npm dependencies
+        run: deno install
+      - name: Check Edge Function
+        run: deno check backend/source/index.ts
