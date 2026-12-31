@@ -3165,7 +3165,13 @@ function Sistemas() {
                     <select aria-label="Filtrar categoria" style={fieldStyle} value={modelCategory} onChange={event => setModelCategory(event.target.value)}>{Object.entries(modelCategoryLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select>
                   </div>
                   {(remoteAi.data?.providers || []).map(provider => {
-                    const lookup = modelLookups[provider.id] || { loading: false, error: '', models: [], count: 0 };
+                    const storedLookup = modelLookups?.[provider.id];
+                    const lookup = {
+                      loading: Boolean(storedLookup?.loading),
+                      error: typeof storedLookup?.error === 'string' ? storedLookup.error : '',
+                      models: Array.isArray(storedLookup?.models) ? storedLookup.models : [],
+                      count: Number(storedLookup?.count) || 0
+                    };
                     const visibleModels = visibleModelsForProvider(provider.id);
                     return <section key={provider.id} style={{ display: 'grid', gap: 9, minWidth: 0, padding: 12, border: '1px solid #40536b', borderRadius: 10, background: '#0b1d33' }}>
                       <strong style={{ color: '#f8fafc' }}>{provider.provider_name || provider.provider_code}</strong>
@@ -3174,7 +3180,7 @@ function Sistemas() {
                         {lookup.loading ? 'A consultar modelos...' : `Consultar modelos disponíveis em ${provider.provider_name || provider.provider_code}`}
                       </button>
                       {lookup.error && <p role="alert" style={{ color: '#fbbf24', fontSize: 12, lineHeight: 1.5, margin: 0, overflowWrap: 'anywhere' }}>{lookup.error}</p>}
-                      {lookup.models.length > 0 && <>
+                      {Array.isArray(lookup.models) && lookup.models.length > 0 && <>
                         <strong style={{ color: '#86efac' }}>{lookup.count} modelos devolvidos por {provider.provider_name || provider.provider_code}</strong>
                         <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap', color: '#cbd5e1', fontSize: 12 }}><span>{visibleModels.length} modelo(s) nesta visualização</span><span>{selectedModelIds.length} selecionado(s) localmente</span></div>
                         <div style={{ display: 'grid', gap: 7, maxHeight: 420, overflowY: 'auto', paddingRight: 3 }}>
@@ -3194,7 +3200,7 @@ function Sistemas() {
                           {visibleModels.length === 0 && <p style={{ color: '#cbd5e1', fontSize: 13 }}>Nenhum modelo corresponde à pesquisa e ao filtro seleccionados.</p>}
                         </div>
                       </>}
-                      {!lookup.loading && !lookup.error && lookup.models.length === 0 && <p style={{ color: '#cbd5e1', fontSize: 13, margin: 0 }}>Ainda não consultaste o catálogo deste fornecedor.</p>}
+                      {!lookup.loading && !lookup.error && (!Array.isArray(lookup.models) || lookup.models.length === 0) && <p style={{ color: '#cbd5e1', fontSize: 13, margin: 0 }}>Ainda não consultaste o catálogo deste fornecedor.</p>}
                     </section>;
                   })}
                   {!(remoteAi.data?.providers || []).length && <p style={{ color: '#cbd5e1', fontSize: 13 }}>Ainda não existem fornecedores registados.</p>}
