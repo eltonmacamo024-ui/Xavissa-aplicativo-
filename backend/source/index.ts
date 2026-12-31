@@ -172,17 +172,37 @@ async function testModelInference(
   prompt: unknown,
   origin: string | null,
 ) {
-  if (typeof modelId !== "string" || !/^[a-zA-Z0-9._:-]{1,160}$/.test(modelId)) return response({ error: "Identificador de modelo inválido." }, 400, origin);
-  if (typeof prompt !== "string" || !prompt.trim() || prompt.length > 4000) return response({ error: "A mensagem de teste deve conter entre 1 e 4.000 caracteres." }, 400, origin);
-  const { data: provider, error: providerError } = await adminClient.from("ai_providers").select("id, provider_code, api_base_url").eq("id", providerId).single();
+  if (typeof modelId !== "string" || !/^[a-zA-Z0-9._:/-]{1,180}$/.test(modelId)) {
+    return response({ error: "Identificador de modelo inválido." }, 400, origin);
+  }
+  if (typeof prompt !== "string" || !prompt.trim() || prompt.length > 4000) {
+    return response({ error: "A mensagem de teste deve conter entre 1 e 4.000 caracteres." }, 400, origin);
+  }
+
+  const { data: provider, error: providerError } = await adminClient
+    .from("ai_providers")
+    .select("id, provider_code, api_base_url")
+    .eq("id", providerId)
+    .single();
   if (providerError || !provider) return response({ error: "Fornecedor não encontrado." }, 404, origin);
+
   const adapter = getProviderAdapter(provider.provider_code);
-  if (!adapter || adapter.code !== "openai") return response({ error: "O teste de inferência está disponível nesta fase apenas para OpenAI." }, 400, origin);
-  if (provider.api_base_url !== adapter.canonicalBaseUrl) return response({ error: "O endereço API configurado não corresponde ao endpoint autorizado." }, 400, origin);
+  if (!adapter) return response({ error: "Este fornecedor ainda não possui um adaptador oficial suportado." }, 400, origin);
+  if (provider.api_base_url !== adapter.canonicalBaseUrl) {
+    return response({ error: "O endereço API configurado não corresponde ao endpoint autorizado." }, 400, origin);
+  }
+  if (adapter.code === "google" && !/^models\/[a-zA-Z0-9._-]{1,150}$/.test(modelId)) {
+    return response({ error: "Identificador Gemini inválido. Seleccione um modelo do catálogo." }, 400, origin);
+  }
+  if (adapter.code !== "google" && !/^[a-zA-Z0-9._:-]{1,160}$/.test(modelId)) {
+    return response({ error: "Identificador de modelo inválido." }, 400, origin);
+  }
+
   const credentialResult = await getProviderCredential(adminClient, providerId, origin, "connection");
   if (credentialResult.errorResponse) return credentialResult.errorResponse;
+  const apiKey = credentialResult.apiKey!;
 
-  // Confirm the requested model is actually exposed by this provider credential.
+  // Validate the selected model against the catalogue exposed by this credential.
   const catalogueController = new AbortController();
   const catalogueTimeout = setTimeout(() => catalogueController.abort(), 15000);
   try {
@@ -194,7 +214,7 @@ async function testModelInference(
       fetchPage: async (pageUrl: string) => {
         const pageResponse = await fetch(pageUrl, {
           method: "GET",
-          headers: { ...adapter.authHeaders(credentialResult.apiKey!), Accept: "application/json" },
+          headers: { ...adapter.authHeaders(apiKey), Accept: "application/json" },
           signal: catalogueController.signal,
           redirect: "error",
         });
@@ -209,37 +229,119 @@ async function testModelInference(
     if ("error" in catalogue) {
       return response({ error: "Não foi possível validar o modelo no catálogo do fornecedor.", http_status: catalogue.status }, 502, origin);
     }
-    if (!catalogue.items.some((item: any) => item.id === modelId)) {
+    if (!catalogue.items.some((item: any) => (adapter.code === "google" ? item.name === modelId : item.id === modelId))) {
       return response({ error: "O modelo seleccionado não consta do catálogo disponível para esta credencial." }, 400, origin);
     }
-  } catch {
-    return response({ error: "Falha ao validar o modelo no catálogo do fornecedor." }, 502, origin);
+  } catch (error) {
+    const timedOut = error instanceof Error && error.name === "AbortError";
+    return response({ error: timedOut ? "A validação do catálogo excedeu 15 segundos." : "Falha ao validar o modelo no catálogo do fornecedor." }, 502, origin);
   } finally {
     clearTimeout(catalogueTimeout);
+  }
+
+  let endpoint = "";
+  let body: Record<string, unknown>;
+  const headers = {
+    ...adapter.authHeaders(apiKey),
+    "Content-Type": "application/json",
+    Accept: "application/json",
+  };
+  if (adapter.code === "openai") {
+    endpoint = "https://api.openai.com/v1/responses";
+    body = { model: modelId, input: prompt.trim(), max_output_tokens: 600 };
+  } else if (adapter.code === "anthropic") {
+    endpoint = "https://api.anthropic.com/v1/messages";
+    body = {
+      model: modelId,
+      max_tokens: 600,
+      messages: [{ role: "user", content: prompt.trim() }],
+    };
+  } else {
+    const modelName = modelId.slice("models/".length);
+    endpoint = "https://generativelanguage.googleapis.com/v1beta/models/" +
+      encodeURIComponent(modelName) + ":generateContent";
+    body = {
+      contents: [{ role: "user", parts: [{ text: prompt.trim() }] }],
+      generationConfig: { maxOutputTokens: 600 },
+    };
   }
 
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 45000);
   let result: Record<string, unknown>;
   try {
-    const apiResponse = await fetch("https://api.openai.com/v1/responses", {
+    const apiResponse = await fetch(endpoint, {
       method: "POST",
-      headers: { ...adapter.authHeaders(credentialResult.apiKey!), "Content-Type": "application/json", Accept: "application/json" },
-      body: JSON.stringify({ model: modelId, input: prompt.trim(), max_output_tokens: 600 }),
+      headers,
+      body: JSON.stringify(body),
       signal: controller.signal,
       redirect: "error",
     });
     const payload = await apiResponse.json().catch(() => ({}));
     if (!apiResponse.ok) {
-      result = { success: false, http_status: apiResponse.status, error: typeof payload?.error?.message === "string" ? payload.error.message.slice(0, 500) : "O fornecedor recusou o pedido.", model: modelId };
+      const providerMessage = adapter.code === "google"
+        ? payload?.error?.message
+        : payload?.error?.message ?? payload?.message;
+      result = {
+        success: false,
+        http_status: apiResponse.status,
+        error: typeof providerMessage === "string" ? providerMessage.slice(0, 500) : "O fornecedor recusou o pedido.",
+        model: modelId,
+      };
     } else {
-      const outputText = typeof payload.output_text === "string" ? payload.output_text : (Array.isArray(payload.output) ? payload.output.flatMap((item: any) => Array.isArray(item?.content) ? item.content : []).filter((item: any) => item?.type === "output_text").map((item: any) => item.text || "").join("\n") : "");
-      result = { success: true, model: payload.model || modelId, response: outputText, usage: payload.usage || null, http_status: apiResponse.status, response_id: payload.id || null };
+      let outputText = "";
+      if (adapter.code === "openai") {
+        outputText = typeof payload.output_text === "string" ? payload.output_text :
+          (Array.isArray(payload.output) ? payload.output.flatMap((item: any) =>
+            Array.isArray(item?.content) ? item.content : [])
+            .filter((item: any) => item?.type === "output_text")
+            .map((item: any) => typeof item.text === "string" ? item.text : "").join("\n") : "");
+      } else if (adapter.code === "anthropic") {
+        outputText = Array.isArray(payload.content)
+          ? payload.content.filter((item: any) => item?.type === "text")
+            .map((item: any) => typeof item.text === "string" ? item.text : "").join("\n")
+          : "";
+      } else {
+        outputText = Array.isArray(payload.candidates)
+          ? payload.candidates.flatMap((candidate: any) =>
+            Array.isArray(candidate?.content?.parts) ? candidate.content.parts : [])
+            .map((part: any) => typeof part.text === "string" ? part.text : "").join("\n")
+          : "";
+      }
+      result = {
+        success: true,
+        model: payload.model ?? payload.modelVersion ?? modelId,
+        response: outputText,
+        usage: payload.usage ?? payload.usageMetadata ?? null,
+        http_status: apiResponse.status,
+        response_id: payload.id ?? null,
+      };
     }
   } catch (error) {
-    result = { success: false, model: modelId, error: error instanceof Error && error.name === "AbortError" ? "O teste excedeu o limite de 45 segundos." : "Não foi possível concluir a chamada ao modelo." };
-  } finally { clearTimeout(timeout); }
-  const auditResult = await writeAudit(adminClient, { provider_id: providerId, user_id: userId, action: "model_inference_tested", entity_type: "ai_model", new_data: { model_id: modelId, success: result.success === true, http_status: result.http_status ?? null, tested_at: new Date().toISOString() } });
+    result = {
+      success: false,
+      model: modelId,
+      error: error instanceof Error && error.name === "AbortError"
+        ? "O teste excedeu o limite de 45 segundos."
+        : "Não foi possível concluir a chamada ao modelo.",
+    };
+  } finally {
+    clearTimeout(timeout);
+  }
+
+  const auditResult = await writeAudit(adminClient, {
+    provider_id: providerId,
+    user_id: userId,
+    action: "model_inference_tested",
+    entity_type: "ai_model",
+    new_data: {
+      model_id: modelId,
+      provider_code: adapter.code,
+      success: result.success === true,
+      http_status: result.http_status ?? null,
+      tested_at: new Date().toISOString(),
+    },
+  });
   return response({ ...result, audit_recorded: auditResult.recorded }, 200, origin);
 }
 
