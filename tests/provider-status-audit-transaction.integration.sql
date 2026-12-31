@@ -119,7 +119,7 @@ $$;
 
 -- Invalid and NULL statuses must be rejected with SQLSTATE 22023.
 set role authenticated;
-do $
+do $$
 begin
   perform set_config('request.jwt.claim.sub', '11111111-1111-4111-8111-111111111111', true);
   begin
@@ -180,7 +180,7 @@ before insert on public.ai_provider_audit_logs
 for each row execute function public.reject_fixture_audit_insert();
 
 set role authenticated;
-do $
+do $$
 begin
   perform set_config('request.jwt.claim.sub', '11111111-1111-4111-8111-111111111111', true);
   begin
