@@ -1,0 +1,1573 @@
+import { createClient } from "npm:@supabase/supabase-js@2";
+
+const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
+const SUPABASE_ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY")!;
+const SUPABASE_SERVICE_ROLE_KEY =
+  Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+
+const ALLOWED_ORIGINS = [
+  "https://xavissa-aplicativo-tp8q-cp49xpcvr-er-admin1.vercel.app",
+  "https://xavissa-aplicativo-tp8q-iz9cgq9pw-er-admin1.vercel.app",
+  "https://xavissa-aplicativo-tp8q-dusoctz7z-er-admin1.vercel.app",
+  "https://xavissa-aplicativo-tp8q.vercel.app",
+];
+
+const UUID_REGEX =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+
+function isAllowedOrigin(origin: string | null): boolean {
+  if (!origin) return false;
+
+  return ALLOWED_ORIGINS.includes(origin);
+}
+
+
+function getCorsHeaders(origin: string | null) {
+  const allowed = isAllowedOrigin(origin);
+
+  return {
+    ...(allowed && origin ? { "Access-Control-Allow-Origin": origin } : {}),
+    "Access-Control-Allow-Headers":
+      "authorization, x-client-info, apikey, content-type",
+    "Access-Control-Allow-Methods": "POST, OPTIONS",
+    "Vary": "Origin",
+  };
+}
+
+function response(
+  data: unknown,
+  status = 200,
+  origin: string | null = null,
+) {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: {
+      ...getCorsHeaders(origin),
+      "Content-Type": "application/json",
+      "Cache-Control": "no-store",
+    },
+  });
+}
+
+function validProviderBaseUrl(
+  providerCode: unknown,
+  value: unknown,
+): boolean {
+  // Custom/unsupported providers may be registered without an endpoint.
+  // This Edge Function does not make outbound requests for them.
+  if (value === null || value === "") return true;
+  if (typeof providerCode !== "string" || typeof value !== "string") {
+    return false;
+  }
+
+  const code = providerCode.trim().toLowerCase();
+  const allowedBaseUrls: Record<string, string> = {
+    openai: "https://api.openai.com/v1",
+    anthropic: "https://api.anthropic.com/v1",
+    google: "https://generativelanguage.googleapis.com/v1beta",
+    gemini: "https://generativelanguage.googleapis.com/v1beta",
+    google_gemini: "https://generativelanguage.googleapis.com/v1beta",
+  };
+
+  const expected = allowedBaseUrls[code];
+  if (!expected) return false;
+
+  try {
+    const url = new URL(value);
+    return (
+      url.protocol === "https:" &&
+      !url.username &&
+      !url.password &&
+      url.origin + url.pathname.replace(/\/$/, "") === expected &&
+      url.search === "" &&
+      url.hash === ""
+    );
+  } catch {
+    return false;
+  }
+}
+
+function validIntegrationType(value: unknown): boolean {
+  return ["api", "compatible_api", "custom"].includes(
+    value as string,
+  );
+}
+
+function validUuid(value: unknown): value is string {
+  return typeof value === "string" && UUID_REGEX.test(value);
+}
+
+function validSecret(value: unknown): value is string {
+  return (
+    typeof value === "string" &&
+    value.trim().length >= 10 &&
+    value.length <= 10000
+  );
+}
+
+async function writeAudit(
+  adminClient: ReturnType<typeof createClient>,
+  record: Record<string, unknown>,
+) {
+  const { error } = await adminClient
+    .from("ai_provider_audit_logs")
+    .insert(record);
+
+  if (error) {
+    console.error("AUDIT ERROR:", error.message);
+
+    throw new Error(
+      "Não foi possível registar a auditoria da operação.",
+    );
+  }
+}
+
+type ProviderAdapter = {
+  code: string;
+  canonicalBaseUrl: string;
+  modelsUrl: string;
+  authHeaders: (apiKey: string) => Record<string, string>;
+  label: string;
+};
+
+function getProviderAdapter(providerCode: unknown): ProviderAdapter | null {
+  const code = typeof providerCode === "string"
+    ? providerCode.trim().toLowerCase()
+    : "";
+
+  if (code === "openai") {
+    return {
+      code: "openai",
+      canonicalBaseUrl: "https://api.openai.com/v1",
+      modelsUrl: "https://api.openai.com/v1/models",
+      authHeaders: (apiKey) => ({ Authorization: `Bearer ${apiKey}` }),
+      label: "OpenAI",
+    };
+  }
+
+  if (code === "anthropic") {
+    return {
+      code: "anthropic",
+      canonicalBaseUrl: "https://api.anthropic.com/v1",
+      modelsUrl: "https://api.anthropic.com/v1/models?limit=1000",
+      authHeaders: (apiKey) => ({
+        "x-api-key": apiKey,
+        "anthropic-version": "2023-06-01",
+      }),
+      label: "Anthropic",
+    };
+  }
+
+  if (["google", "gemini", "google_gemini"].includes(code)) {
+    return {
+      code: "google",
+      canonicalBaseUrl: "https://generativelanguage.googleapis.com/v1beta",
+      modelsUrl: "https://generativelanguage.googleapis.com/v1beta/models",
+      authHeaders: (apiKey) => ({ "x-goog-api-key": apiKey }),
+      label: "Google Gemini",
+    };
+  }
+
+  return null;
+}
+
+type ProviderCredentialResult =
+  | { errorResponse: Response; apiKey?: never }
+  | { apiKey: string; errorResponse?: never };
+
+async function getProviderCredential(
+  adminClient: ReturnType<typeof createClient>,
+  providerId: string,
+  origin: string | null,
+  purpose: "connection" | "models",
+): Promise<ProviderCredentialResult> {
+  const { data: credential, error: credentialError } = await adminClient
+    .from("ai_provider_credentials")
+    .select("id, vault_secret_id, status")
+    .eq("provider_id", providerId)
+    .maybeSingle();
+
+  if (credentialError) {
+    console.error("CREDENTIAL READ ERROR:", credentialError.message);
+    return {
+      errorResponse: response(
+        { error: "Não foi possível consultar a credencial." },
+        500,
+        origin,
+      ),
+    };
+  }
+
+  if (!credential || credential.status !== "configured") {
+    return {
+      errorResponse: purpose === "connection"
+        ? response({
+            success: false,
+            connection: "not_configured",
+            authentication: "not_tested",
+            message: "Não existe uma credencial configurada.",
+          }, 200, origin)
+        : response({
+            error: "Não existe uma credencial válida configurada para este fornecedor.",
+          }, 409, origin),
+    };
+  }
+
+  if (!validUuid(credential.vault_secret_id)) {
+    return {
+      errorResponse: response(
+        { error: "Referência de credencial inválida." },
+        500,
+        origin,
+      ),
+    };
+  }
+
+  const { data: apiKey, error: vaultError } = await adminClient.rpc(
+    "ai_vault_get_secret",
+    { p_secret_id: credential.vault_secret_id },
+  );
+
+  if (vaultError || typeof apiKey !== "string" || !apiKey.trim()) {
+    console.error(
+      "VAULT READ ERROR:",
+      vaultError?.message ?? "Credencial vazia.",
+    );
+    return {
+      errorResponse: response(
+        { error: "Não foi possível recuperar a credencial." },
+        500,
+        origin,
+      ),
+    };
+  }
+
+  return { apiKey };
+}
+
+async function testProviderConnection(
+  adminClient: ReturnType<typeof createClient>,
+  providerId: string,
+  userId: string,
+  origin: string | null,
+) {
+  const { data: provider, error: providerError } = await adminClient
+    .from("ai_providers")
+    .select("id, provider_code, provider_name, api_base_url, status")
+    .eq("id", providerId)
+    .single();
+
+  if (providerError || !provider) {
+    return response({ error: "Fornecedor não encontrado." }, 404, origin);
+  }
+
+  const adapter = getProviderAdapter(provider.provider_code);
+  if (!adapter) {
+    return response({
+      error: "Este fornecedor ainda não possui um adaptador oficial suportado.",
+      code: "UNSUPPORTED_PROVIDER",
+    }, 400, origin);
+  }
+
+  if (provider.api_base_url !== adapter.canonicalBaseUrl) {
+    return response({
+      error: "O endereço API configurado não corresponde ao endpoint autorizado deste fornecedor.",
+      code: "UNAUTHORIZED_API_BASE_URL",
+    }, 400, origin);
+  }
+
+  const credentialResult = await getProviderCredential(
+    adminClient,
+    providerId,
+    origin,
+    "connection",
+  );
+  if (credentialResult.errorResponse) return credentialResult.errorResponse;
+  const apiKey = credentialResult.apiKey!;
+
+  let result: {
+    success: boolean;
+    connection: string;
+    authentication: string;
+    provider: string;
+    reason?: string;
+    http_status?: number;
+    message: string;
+  };
+
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 10000);
+
+  try {
+    const apiResponse = await fetch(adapter.modelsUrl, {
+      method: "GET",
+      headers: {
+        ...adapter.authHeaders(apiKey),
+        Accept: "application/json",
+      },
+      signal: controller.signal,
+      redirect: "error",
+    });
+
+    const status = apiResponse.status;
+    await apiResponse.body?.cancel();
+
+    if (status >= 200 && status < 300) {
+      result = {
+        success: true,
+        connection: "connected",
+        authentication: "valid",
+        provider: adapter.code,
+        http_status: status,
+        message: `Ligação à ${adapter.label} estabelecida com sucesso.`,
+      };
+    } else if (status === 401) {
+      result = {
+        success: false,
+        connection: "connected",
+        authentication: "invalid",
+        provider: adapter.code,
+        reason: "invalid_api_key",
+        http_status: status,
+        message: `${adapter.label} rejeitou a credencial. Verifique a chave API.`,
+      };
+    } else if (status === 403) {
+      result = {
+        success: false,
+        connection: "connected",
+        authentication: "not_confirmed",
+        provider: adapter.code,
+        reason: "access_forbidden",
+        http_status: status,
+        message: `A ligação à ${adapter.label} foi estabelecida, mas o acesso foi recusado.`,
+      };
+    } else if (status === 429) {
+      result = {
+        success: false,
+        connection: "reachable",
+        authentication: "not_confirmed",
+        provider: adapter.code,
+        reason: "rate_limited",
+        http_status: status,
+        message: `${adapter.label} respondeu com limite de pedidos ou quota excedida. A validade da chave não foi confirmada.`,
+      };
+    } else {
+      result = {
+        success: false,
+        connection: "reachable",
+        authentication: "not_confirmed",
+        provider: adapter.code,
+        reason: "provider_error",
+        http_status: status,
+        message: `${adapter.label} respondeu, mas não foi possível confirmar a autenticação.`,
+      };
+    }
+  } catch (error) {
+    const timedOut = error instanceof Error && error.name === "AbortError";
+    result = {
+      success: false,
+      connection: "failed",
+      authentication: "not_confirmed",
+      provider: adapter.code,
+      reason: timedOut ? "timeout" : "network_error",
+      message: timedOut
+        ? `O teste à ${adapter.label} excedeu o tempo limite de 10 segundos.`
+        : `Não foi possível estabelecer ligação à ${adapter.label}.`,
+    };
+  } finally {
+    clearTimeout(timeout);
+  }
+
+  await writeAudit(adminClient, {
+    provider_id: providerId,
+    user_id: userId,
+    action: "provider_connection_tested",
+    entity_type: "ai_provider",
+    new_data: {
+      connection: result.connection,
+      authentication: result.authentication,
+      reason: result.reason ?? null,
+      http_status: result.http_status ?? null,
+      tested_at: new Date().toISOString(),
+    },
+  });
+
+  return response(result, 200, origin);
+}
+
+async function listAvailableModels(
+  adminClient: ReturnType<typeof createClient>,
+  providerId: string,
+  origin: string | null,
+) {
+  const { data: provider, error: providerError } = await adminClient
+    .from("ai_providers")
+    .select("id, provider_code, api_base_url")
+    .eq("id", providerId)
+    .single();
+
+  if (providerError || !provider) {
+    return response({ error: "Fornecedor não encontrado." }, 404, origin);
+  }
+
+  const adapter = getProviderAdapter(provider.provider_code);
+  if (!adapter) {
+    return response({
+      error: "Este fornecedor ainda não possui um adaptador oficial suportado.",
+      code: "UNSUPPORTED_PROVIDER",
+    }, 400, origin);
+  }
+
+  if (provider.api_base_url !== adapter.canonicalBaseUrl) {
+    return response({
+      error: "O endereço API configurado não corresponde ao endpoint autorizado deste fornecedor.",
+      code: "UNAUTHORIZED_API_BASE_URL",
+    }, 400, origin);
+  }
+
+  const credentialResult = await getProviderCredential(
+    adminClient,
+    providerId,
+    origin,
+    "models",
+  );
+  if (credentialResult.errorResponse) return credentialResult.errorResponse;
+  const apiKey = credentialResult.apiKey!;
+
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 15000);
+
+  try {
+    const apiResponse = await fetch(adapter.modelsUrl, {
+      method: "GET",
+      headers: {
+        ...adapter.authHeaders(apiKey),
+        Accept: "application/json",
+      },
+      signal: controller.signal,
+      redirect: "error",
+    });
+
+    if (!apiResponse.ok) {
+      const status = apiResponse.status;
+      await apiResponse.body?.cancel();
+      const message = status === 401
+        ? `${adapter.label} rejeitou a credencial.`
+        : status === 403
+        ? `${adapter.label} recusou o acesso a esta operação.`
+        : status === 429
+        ? `${adapter.label} aplicou um limite de pedidos ou quota.`
+        : `${adapter.label} devolveu um erro HTTP ${status}.`;
+      return response(
+        { success: false, error: message, http_status: status },
+        status === 429 ? 429 : 502,
+        origin,
+      );
+    }
+
+    const payload = await apiResponse.json();
+    let models: Record<string, unknown>[] = [];
+
+    if (adapter.code === "openai") {
+      if (!payload || !Array.isArray(payload.data)) {
+        return response({ error: "A resposta da OpenAI não tem o formato esperado." }, 502, origin);
+      }
+      models = payload.data
+        .filter((item: unknown) => item && typeof item === "object" && typeof (item as Record<string, unknown>).id === "string")
+        .map((item: Record<string, unknown>) => ({
+          id: item.id,
+          object: typeof item.object === "string" ? item.object : null,
+          created: typeof item.created === "number" ? item.created : null,
+          owned_by: typeof item.owned_by === "string" ? item.owned_by : null,
+        }));
+    } else if (adapter.code === "anthropic") {
+      if (!payload || !Array.isArray(payload.data)) {
+        return response({ error: "A resposta da Anthropic não tem o formato esperado." }, 502, origin);
+      }
+      models = payload.data
+        .filter((item: unknown) => item && typeof item === "object" && typeof (item as Record<string, unknown>).id === "string")
+        .map((item: Record<string, unknown>) => ({
+          id: item.id,
+          display_name: typeof item.display_name === "string" ? item.display_name : item.id,
+          created_at: typeof item.created_at === "string" ? item.created_at : null,
+          type: typeof item.type === "string" ? item.type : "model",
+        }));
+    } else {
+      if (!payload || !Array.isArray(payload.models)) {
+        return response({ error: "A resposta do Google Gemini não tem o formato esperado." }, 502, origin);
+      }
+      models = payload.models
+        .filter((item: unknown) => item && typeof item === "object" && typeof (item as Record<string, unknown>).name === "string")
+        .map((item: Record<string, unknown>) => ({
+          id: item.name,
+          display_name: typeof item.displayName === "string" ? item.displayName : item.name,
+          description: typeof item.description === "string" ? item.description : null,
+          supported_generation_methods: Array.isArray(item.supportedGenerationMethods)
+            ? item.supportedGenerationMethods.filter((method: unknown) => typeof method === "string")
+            : [],
+          input_token_limit: typeof item.inputTokenLimit === "number" ? item.inputTokenLimit : null,
+          output_token_limit: typeof item.outputTokenLimit === "number" ? item.outputTokenLimit : null,
+        }));
+    }
+
+    models.sort((a, b) => String(a.id).localeCompare(String(b.id)));
+    return response({
+      success: true,
+      provider: adapter.code,
+      count: models.length,
+      models,
+    }, 200, origin);
+  } catch (error) {
+    const timedOut = error instanceof Error && error.name === "AbortError";
+    console.error(`${adapter.code.toUpperCase()} MODEL LIST ERROR:`, timedOut ? "timeout" : "network error");
+    return response({
+      error: timedOut
+        ? `A consulta à ${adapter.label} excedeu o tempo limite.`
+        : `Não foi possível consultar os modelos da ${adapter.label}.`,
+    }, 502, origin);
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+Deno.serve(async (req) => {
+  const origin = req.headers.get("Origin");
+
+  // A mesma regra é usada aqui e nos cabeçalhos CORS para evitar
+  // divergência entre a autorização da origem e a resposta do navegador.
+  if (origin && !isAllowedOrigin(origin)) {
+    return new Response(
+      JSON.stringify({ error: "Origem não autorizada." }),
+      {
+        status: 403,
+        headers: {
+          "Content-Type": "application/json",
+          "Cache-Control": "no-store",
+          "Vary": "Origin",
+        },
+      },
+    );
+  }
+
+  if (req.method === "OPTIONS") {
+    return new Response("ok", {
+      headers: getCorsHeaders(origin),
+    });
+  }
+
+  if (req.method !== "POST") {
+    return response(
+      { error: "Método não permitido." },
+      405,
+      origin,
+    );
+  }
+
+  try {
+    if (
+      !SUPABASE_URL ||
+      !SUPABASE_ANON_KEY ||
+      !SUPABASE_SERVICE_ROLE_KEY
+    ) {
+      return response(
+        { error: "Configuração do servidor incompleta." },
+        500,
+        origin,
+      );
+    }
+
+    const authorization = req.headers.get("Authorization");
+
+    if (!authorization?.startsWith("Bearer ")) {
+      return response(
+        { error: "Autenticação necessária." },
+        401,
+        origin,
+      );
+    }
+
+    const userClient = createClient(
+      SUPABASE_URL,
+      SUPABASE_ANON_KEY,
+      {
+        global: {
+          headers: { Authorization: authorization },
+        },
+        auth: {
+          persistSession: false,
+          autoRefreshToken: false,
+        },
+      },
+    );
+
+    const {
+      data: { user },
+      error: authError,
+    } = await userClient.auth.getUser();
+
+    if (authError || !user) {
+      return response(
+        { error: "Sessão inválida." },
+        401,
+        origin,
+      );
+    }
+
+    const { data: primaryAdmin, error: permissionError } =
+      await userClient.rpc("is_primary_admin");
+
+    if (permissionError || primaryAdmin !== true) {
+      return response(
+        { error: "Sem autorização para administrar a IA." },
+        403,
+        origin,
+      );
+    }
+
+    const adminClient = createClient(
+      SUPABASE_URL,
+      SUPABASE_SERVICE_ROLE_KEY,
+      {
+        auth: {
+          persistSession: false,
+          autoRefreshToken: false,
+        },
+      },
+    );
+
+        const MAX_BODY_BYTES = 16 * 1024;
+
+    const contentLength = Number(
+      req.headers.get("Content-Length") ?? "0",
+    );
+
+    if (
+      Number.isFinite(contentLength) &&
+      contentLength > MAX_BODY_BYTES
+    ) {
+      return response(
+        { error: "Pedido demasiado grande. Limite: 16 KB." },
+        413,
+        origin,
+      );
+    }
+
+    const reader = req.body?.getReader();
+
+    if (!reader) {
+      return response(
+        { error: "O pedido não contém dados." },
+        400,
+        origin,
+      );
+    }
+
+    const chunks: Uint8Array[] = [];
+    let totalBytes = 0;
+
+    while (true) {
+      const { done, value } = await reader.read();
+
+      if (done) break;
+
+      totalBytes += value.byteLength;
+
+      if (totalBytes > MAX_BODY_BYTES) {
+        try {
+          await reader.cancel();
+        } catch {
+          // A leitura já foi interrompida.
+        }
+
+        return response(
+          { error: "Pedido demasiado grande. Limite: 16 KB." },
+          413,
+          origin,
+        );
+      }
+
+      chunks.push(value);
+    }
+
+    const bodyBytes = new Uint8Array(totalBytes);
+    let offset = 0;
+
+    for (const chunk of chunks) {
+      bodyBytes.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
+
+    let body: Record<string, unknown>;
+
+    try {
+      const rawBody = new TextDecoder().decode(bodyBytes);
+      const parsed: unknown = JSON.parse(rawBody);
+
+      if (
+        !parsed ||
+        typeof parsed !== "object" ||
+        Array.isArray(parsed)
+      ) {
+        return response(
+          { error: "Pedido inválido." },
+          400,
+          origin,
+        );
+      }
+
+      body = parsed as Record<string, unknown>;
+    } catch {
+      return response(
+        { error: "O corpo do pedido não contém JSON válido." },
+        400,
+        origin,
+      );
+    }
+
+    if (
+      !body ||
+      typeof body !== "object" ||
+      Array.isArray(body) ||
+      typeof body.action !== "string"
+    ) {
+      return response(
+        { error: "Pedido inválido." },
+        400,
+        origin,
+      );
+    }
+
+    const action = body.action;
+
+    // ==================================================
+    // LISTAR FORNECEDORES
+    // ==================================================
+
+    if (action === "list_providers") {
+      const { data, error } = await adminClient
+        .from("ai_providers")
+        .select(
+          "id, provider_code, provider_name, description, api_base_url, integration_type, status, is_default, created_at, updated_at",
+        )
+        .order("created_at", { ascending: false });
+
+      if (error) throw error;
+
+      return response(
+        { success: true, providers: data },
+        200,
+        origin,
+      );
+    }
+
+    // ==================================================
+    // CRIAR FORNECEDOR
+    // ==================================================
+
+    if (action === "create_provider") {
+      const {
+        provider_code,
+        provider_name,
+        description,
+        api_base_url,
+        integration_type,
+      } = body;
+
+      if (
+        typeof provider_code !== "string" ||
+        !/^[a-z0-9_-]{2,40}$/.test(provider_code)
+      ) {
+        return response(
+          { error: "Código de fornecedor inválido." },
+          400,
+          origin,
+        );
+      }
+
+      if (
+        typeof provider_name !== "string" ||
+        provider_name.trim().length < 2 ||
+        provider_name.trim().length > 120
+      ) {
+        return response(
+          { error: "Nome do fornecedor inválido." },
+          400,
+          origin,
+        );
+      }
+
+      if (
+        integration_type !== undefined &&
+        !validIntegrationType(integration_type)
+      ) {
+        return response(
+          { error: "Tipo de integração inválido." },
+          400,
+          origin,
+        );
+      }
+
+      if (!validProviderBaseUrl(provider_code, api_base_url)) {
+        return response(
+          { error: "Endereço API inválido." },
+          400,
+          origin,
+        );
+      }
+
+    
+if (
+  description !== undefined &&
+  description !== null &&
+  (
+    typeof description !== "string" ||
+    description.trim().length > 500
+  )
+) {
+  return response(
+    { error: "Descrição inválida. O limite é de 500 caracteres." },
+    400,
+    origin,
+  );
+}
+
+
+      const { data, error } = await adminClient
+        .from("ai_providers")
+        .insert({
+          provider_code: provider_code.trim(),
+          provider_name: provider_name.trim(),
+          description: typeof description === "string"
+  ? description.trim() || null
+  : null,
+          api_base_url: api_base_url || null,
+          integration_type: integration_type ?? "api",
+          status: "inactive",
+          is_default: false,
+          created_by: user.id,
+        })
+        .select(
+          "id, provider_code, provider_name, description, api_base_url, integration_type, status, is_default, created_at, updated_at",
+        )
+        .single();
+
+      if (error) {
+  if (error.code === "23505") {
+    return response(
+      {
+        success: false,
+        error: "Já existe um fornecedor com este código.",
+        code: "PROVIDER_ALREADY_EXISTS",
+      },
+      409,
+      origin,
+    );
+  }
+
+  throw error;
+}
+
+      await writeAudit(adminClient, {
+        provider_id: data.id,
+        user_id: user.id,
+        action: "provider_created",
+        entity_type: "ai_provider",
+        new_data: {
+          provider_code: data.provider_code,
+          provider_name: data.provider_name,
+          status: data.status,
+        },
+      });
+
+      return response(
+        {
+          success: true,
+          message: "Fornecedor criado com sucesso.",
+          provider: data,
+        },
+        200,
+        origin,
+      );
+    }
+
+    // ==================================================
+    // ACTUALIZAR FORNECEDOR
+    // ==================================================
+
+    if (action === "update_provider") {
+      const { provider_id, changes } = body;
+
+      if (
+        !validUuid(provider_id) ||
+        !changes ||
+        typeof changes !== "object" ||
+        Array.isArray(changes)
+      ) {
+        return response(
+          { error: "Dados inválidos." },
+          400,
+          origin,
+        );
+      }
+
+      const allowedFields = [
+        "provider_name",
+        "description",
+        "api_base_url",
+        "integration_type",
+      ];
+      const unknownFields = Object.keys(changes).filter(
+        (field) => !allowedFields.includes(field),
+      );
+
+      if (unknownFields.length > 0) {
+        return response(
+          {
+            success: false,
+            error: "O pedido contém campos não autorizados.",
+            code: "INVALID_UPDATE_FIELDS",
+          },
+          400,
+          origin,
+        );
+      }
+      const cleanChanges: Record<string, unknown> = {};
+
+      for (const field of allowedFields) {
+        if (Object.prototype.hasOwnProperty.call(changes, field)) {
+          cleanChanges[field] = changes[field];
+        }
+      }
+
+      if (Object.keys(cleanChanges).length === 0) {
+        return response(
+          { error: "Nenhuma alteração válida." },
+          400,
+          origin,
+        );
+      }
+
+      if (
+        cleanChanges.provider_name !== undefined &&
+        (
+          typeof cleanChanges.provider_name !== "string" ||
+          (cleanChanges.provider_name as string).trim().length < 2 ||
+          (cleanChanges.provider_name as string).trim().length > 120
+        )
+      ) {
+        return response(
+          { error: "Nome inválido." },
+          400,
+          origin,
+        );
+      }
+
+      
+      if (
+        cleanChanges.description !== undefined &&
+        cleanChanges.description !== null &&
+        (
+          typeof cleanChanges.description !== "string" ||
+          cleanChanges.description.trim().length > 500
+        )
+      ) {
+        return response(
+          { error: "Descrição inválida. O limite é de 500 caracteres." },
+          400,
+          origin,
+        );
+      }
+
+
+      if (
+        cleanChanges.integration_type !== undefined &&
+        !validIntegrationType(cleanChanges.integration_type)
+      ) {
+        return response(
+          { error: "Tipo de integração inválido." },
+          400,
+          origin,
+        );
+      }
+
+      if (typeof cleanChanges.description === "string") {
+        cleanChanges.description =
+          cleanChanges.description.trim() || null;
+      }
+
+      if (typeof cleanChanges.provider_name === "string") {
+        cleanChanges.provider_name =
+          cleanChanges.provider_name.trim();
+      }
+
+      const { data: oldProvider, error: readError } =
+        await adminClient
+          .from("ai_providers")
+          .select(
+            "id, provider_code, provider_name, description, api_base_url, integration_type, status, is_default",
+          )
+          .eq("id", provider_id)
+          .single();
+
+      if (readError?.code === "PGRST116" || (!readError && !oldProvider)) {
+  return response(
+    {
+      success: false,
+      error: "Fornecedor não encontrado.",
+      code: "PROVIDER_NOT_FOUND",
+    },
+    404,
+    origin,
+  );
+}
+
+if (readError) throw readError;
+
+      const effectiveBaseUrl = Object.prototype.hasOwnProperty.call(
+        cleanChanges,
+        "api_base_url",
+      )
+        ? cleanChanges.api_base_url
+        : oldProvider.api_base_url;
+
+      if (!validProviderBaseUrl(oldProvider.provider_code, effectiveBaseUrl)) {
+        return response(
+          {
+            success: false,
+            error: "O endpoint não está na lista autorizada para este fornecedor.",
+            code: "UNAUTHORIZED_API_BASE_URL",
+          },
+          400,
+          origin,
+        );
+      }
+
+      const { data, error } = await adminClient
+        .from("ai_providers")
+        .update({
+          ...cleanChanges,
+          updated_at: new Date().toISOString(),
+        })
+        .eq("id", provider_id)
+        .select(
+          "id, provider_code, provider_name, description, api_base_url, integration_type, status, is_default, created_at, updated_at",
+        )
+        .single();
+
+      if (error?.code === "PGRST116" || (!error && !data)) {
+  return response(
+    {
+      success: false,
+      error: "Fornecedor não encontrado ou já não disponível para atualização.",
+      code: "PROVIDER_NOT_FOUND",
+    },
+    404,
+    origin,
+  );
+}
+
+if (error) throw error;
+
+      await writeAudit(adminClient, {
+        provider_id,
+        user_id: user.id,
+        action: "provider_updated",
+        entity_type: "ai_provider",
+        old_data: oldProvider,
+        new_data: data,
+      });
+
+      return response(
+        {
+          success: true,
+          message: "Fornecedor actualizado.",
+          provider: data,
+        },
+        200,
+        origin,
+      );
+    }
+
+    // ==================================================
+    // ALTERAR ESTADO DO FORNECEDOR
+    // ==================================================
+
+        if (action === "set_provider_status") {
+      const { provider_id, status } = body;
+
+      if (status === "active") {
+        return response(
+          {
+            success: false,
+            error:
+              "A activação directa está bloqueada. É necessária uma aprovação humana válida.",
+            code: "HUMAN_APPROVAL_REQUIRED",
+          },
+          403,
+          origin,
+        );
+      }
+
+      const allowedProviderStatuses: string[] = [
+        "active",
+        "inactive",
+        "maintenance",
+      ];
+
+      if (
+        !validUuid(provider_id) ||
+        typeof status !== "string" ||
+        !allowedProviderStatuses.includes(status)
+      ) {
+        return response(
+          { error: "Estado inválido." },
+          400,
+          origin,
+        );
+      }
+
+      const { data: oldProvider, error: readError } =
+        await adminClient
+          .from("ai_providers")
+          .select("id, provider_code, provider_name, status")
+          .eq("id", provider_id)
+          .single();
+
+      if (readError?.code === "PGRST116" || (!readError && !oldProvider)) {
+  return response(
+    {
+      success: false,
+      error: "Fornecedor não encontrado.",
+      code: "PROVIDER_NOT_FOUND",
+    },
+    404,
+    origin,
+  );
+}
+
+if (readError) throw readError;
+
+      const { data, error } = await adminClient
+        .from("ai_providers")
+        .update({
+          status,
+          updated_at: new Date().toISOString(),
+        })
+        .eq("id", provider_id)
+        .select(
+          "id, provider_code, provider_name, status, updated_at",
+        )
+        .single();
+
+      if (error?.code === "PGRST116" || (!error && !data)) {
+  return response(
+    {
+      success: false,
+      error: "Fornecedor não encontrado ou já não disponível para atualização.",
+      code: "PROVIDER_NOT_FOUND",
+    },
+    404,
+    origin,
+  );
+}
+
+if (error) throw error; 
+
+      await writeAudit(adminClient, {
+        provider_id,
+        user_id: user.id,
+        action: "provider_status_changed",
+        entity_type: "ai_provider",
+        old_data: { status: oldProvider.status },
+        new_data: { status },
+      });
+
+      return response(
+        {
+          success: true,
+          message: "Estado atualizado.",
+          provider: data,
+        },
+        200,
+        origin,
+      );
+    }
+
+    // ==================================================
+    // REGISTAR NOVA CREDENCIAL
+    // ==================================================
+
+    if (action === "save_provider_credential") {
+      const { provider_id, api_key } = body;
+
+      if (
+        !validUuid(provider_id) ||
+        !validSecret(api_key)
+      ) {
+        return response(
+          { error: "Dados da credencial inválidos." },
+          400,
+          origin,
+        );
+      }
+
+      const secret = api_key.trim();
+
+      const { data: provider, error: providerError } =
+        await adminClient
+          .from("ai_providers")
+          .select("id, provider_code, provider_name")
+          .eq("id", provider_id)
+          .single();
+
+      if (providerError || !provider) {
+        return response(
+          { error: "Fornecedor não encontrado." },
+          404,
+          origin,
+        );
+      }
+
+      const { data: existing, error: existingError } =
+        await adminClient
+          .from("ai_provider_credentials")
+          .select("id")
+          .eq("provider_id", provider_id)
+          .maybeSingle();
+
+      if (existingError) {
+        console.error(
+          "EXISTING CREDENTIAL ERROR:",
+          existingError.message,
+        );
+
+        return response(
+          { error: "Não foi possível verificar a credencial existente." },
+          500,
+          origin,
+        );
+      }
+
+      if (existing) {
+        return response(
+          {
+            error: "Este fornecedor já possui uma credencial. Utilize a operação de actualização.",
+          },
+          409,
+          origin,
+        );
+      }
+
+      const { data: secretId, error: vaultError } =
+        await adminClient.rpc("ai_vault_create_secret", {
+          p_secret: secret,
+          p_name: `${provider.provider_code}_api_key`,
+          p_description:
+            `Credencial API do fornecedor ${provider.provider_name}`,
+        });
+
+      if (vaultError || !secretId) {
+        console.error(
+          "VAULT CREATE ERROR:",
+          vaultError?.message,
+        );
+
+        return response(
+          { error: "Não foi possível guardar a credencial." },
+          500,
+          origin,
+        );
+      }
+
+      const { data: credential, error: insertError } =
+        await adminClient
+          .from("ai_provider_credentials")
+          .insert({
+            provider_id,
+            vault_secret_id: secretId,
+            secret_name: `${provider.provider_code}_api_key`,
+            status: "configured",
+          })
+          .select(
+            "id, provider_id, vault_secret_id, secret_name, status, created_at, updated_at",
+          )
+          .single();
+
+      if (insertError || !credential) {
+        const { error: cleanupError } =
+          await adminClient.rpc("ai_vault_delete_secret", {
+            p_secret_id: secretId,
+          });
+
+        if (cleanupError) {
+          console.error(
+            "VAULT CLEANUP ERROR:",
+            cleanupError.message,
+          );
+        }
+
+        console.error(
+          "CREDENTIAL INSERT ERROR:",
+          insertError?.message,
+        );
+
+        return response(
+          { error: "Não foi possível associar a credencial ao fornecedor." },
+          500,
+          origin,
+        );
+      }
+
+      await writeAudit(adminClient, {
+        provider_id,
+        user_id: user.id,
+        action: "provider_credential_created",
+        entity_type: "ai_provider_credential",
+        new_data: {
+          status: "configured",
+          secret_name: credential.secret_name,
+        },
+      });
+
+      return response(
+        {
+          success: true,
+          message: "Credencial guardada com segurança.",
+          credential: {
+            id: credential.id,
+            provider_id: credential.provider_id,
+            secret_name: credential.secret_name,
+            status: credential.status,
+            created_at: credential.created_at,
+          },
+        },
+        200,
+        origin,
+      );
+    }
+
+    // ==================================================
+    // ACTUALIZAR CREDENCIAL
+    // ==================================================
+
+    if (action === "update_provider_credential") {
+      const { provider_id, api_key } = body;
+
+      if (
+        !validUuid(provider_id) ||
+        !validSecret(api_key)
+      ) {
+        return response(
+          { error: "Dados da credencial inválidos." },
+          400,
+          origin,
+        );
+      }
+
+      const secret = api_key.trim();
+
+      const { data: credential, error: credentialError } =
+        await adminClient
+          .from("ai_provider_credentials")
+          .select(
+            "id, provider_id, vault_secret_id, secret_name, status",
+          )
+          .eq("provider_id", provider_id)
+          .single();
+
+      if (credentialError || !credential) {
+        return response(
+          { error: "Credencial não encontrada." },
+          404,
+          origin,
+        );
+      }
+
+      const { error: vaultError } = await adminClient.rpc(
+        "ai_vault_update_secret",
+        {
+          p_secret_id: credential.vault_secret_id,
+          p_secret: secret,
+        },
+      );
+
+      if (vaultError) {
+        console.error(
+          "VAULT UPDATE ERROR:",
+          vaultError.message,
+        );
+
+        return response(
+          { error: "Não foi possível actualizar a credencial." },
+          500,
+          origin,
+        );
+      }
+
+      const { data: updated, error: updateError } =
+        await adminClient
+          .from("ai_provider_credentials")
+          .update({
+            status: "configured",
+            updated_at: new Date().toISOString(),
+          })
+          .eq("id", credential.id)
+          .select(
+            "id, provider_id, secret_name, status, updated_at",
+          )
+          .single()
+
+      if (updateError || !updated) {
+        console.error(
+          "CREDENTIAL UPDATE ERROR:",
+          updateError?.message,
+        );
+
+        return response(
+          {
+            success: false,
+            partial: true,
+            requires_admin_review: true,
+            error:
+              "A credencial foi actualizada no Vault, mas os metadados não foram actualizados. É necessária uma verificação administrativa antes de continuar.",
+            code: "CREDENTIAL_METADATA_UPDATE_INCOMPLETE",
+          },
+          500,
+          origin,
+        );
+      }
+      await writeAudit(adminClient, {
+        provider_id,
+        user_id: user.id,
+        action: "provider_credential_updated",
+        entity_type: "ai_provider_credential",
+        old_data: {
+          status: credential.status,
+        },
+        new_data: {
+          status: updated.status,
+        },
+      });
+
+      return response(
+        {
+          success: true,
+          message: "Credencial actualizada com segurança.",
+          credential: updated,
+        },
+        200,
+        origin,
+      );
+    }
+
+    // ==================================================
+    // CONSULTAR ESTADO DA CREDENCIAL
+    // ==================================================
+
+    if (action === "get_provider_credential_status") {
+      const { provider_id } = body;
+
+      if (!validUuid(provider_id)) {
+        return response(
+          { error: "Identificador de fornecedor inválido." },
+          400,
+          origin,
+        );
+      }
+
+      const { data, error } = await adminClient
+        .from("ai_provider_credentials")
+        .select(
+          "id, provider_id, secret_name, status, created_at, updated_at",
+        )
+        .eq("provider_id", provider_id)
+        .maybeSingle();
+
+      if (error) throw error;
+
+      return response(
+        {
+          success: true,
+          configured: Boolean(data),
+          credential: data
+            ? {
+                id: data.id,
+                provider_id: data.provider_id,
+                secret_name: data.secret_name,
+                status: data.status,
+                created_at: data.created_at,
+                updated_at: data.updated_at,
+              }
+            : null,
+        },
+        200,
+        origin,
+      );
+    }
+
+    // ==================================================
+    // CONSULTAR MODELOS DISPONÍVEIS NA OPENAI
+    // OPERAÇÃO EXCLUSIVAMENTE DE LEITURA
+    // ==================================================
+
+    if (action === "list_available_models") {
+      const { provider_id } = body;
+
+      if (!validUuid(provider_id)) {
+        return response(
+          { error: "Identificador de fornecedor inválido." },
+          400,
+          origin,
+        );
+      }
+
+      return await listAvailableModels(
+        adminClient,
+        provider_id,
+        origin,
+      );
+    }
+
+    // ==================================================
+    // TESTAR LIGAÇÃO AO FORNECEDOR
+    // ==================================================
+
+    if (action === "test_provider_connection") {
+      const { provider_id } = body;
+
+      if (!validUuid(provider_id)) {
+        return response(
+          { error: "Identificador de fornecedor inválido." },
+          400,
+          origin,
+        );
+      }
+
+      return await testProviderConnection(
+        adminClient,
+        provider_id,
+        user.id,
+        origin,
+      );
+    }
+
+    return response(
+      { error: "Operação não reconhecida." },
+      400,
+      origin,
+    );
+
+  } catch (error) {
+    console.error(
+      "AI ADMIN ERROR:",
+      error instanceof Error ? error.message : "Unknown error",
+    );
+
+    return response(
+      { error: "Não foi possível concluir a operação." },
+      500,
+      origin,
+    );
+  }
+});
