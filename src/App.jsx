@@ -2796,11 +2796,19 @@ function Sistemas() {
     return 'other';
   };
   const modelCategoryLabels = { all: 'Todas as categorias', text: 'Texto e raciocínio', audio: 'Áudio e voz', image: 'Imagem', video: 'Vídeo', embeddings: 'Embeddings', moderation: 'Moderação', other: 'Outros / por identificar' };
-  const visibleModelsForProvider = providerId => (modelLookups[providerId]?.models || []).filter(model => {
-    const matchesSearch = !modelSearch || String(model.id || '').toLowerCase().includes(modelSearch.toLowerCase()) || String(model.owned_by || model.display_name || '').toLowerCase().includes(modelSearch.toLowerCase());
-    const matchesCategory = modelCategory === 'all' || classifyModel(model.id) === modelCategory;
-    return matchesSearch && matchesCategory;
-  });
+  const visibleModelsForProvider = providerId => {
+    const stored = modelLookups?.[providerId]?.models;
+    const models = Array.isArray(stored) ? stored : [];
+    const query = String(modelSearch || '').trim().toLowerCase();
+    return models.filter(model => {
+      if (!model || typeof model !== 'object' || typeof model.id !== 'string' || !model.id.trim()) return false;
+      const owner = typeof model.owned_by === 'string' ? model.owned_by : '';
+      const displayName = typeof model.display_name === 'string' ? model.display_name : '';
+      const matchesSearch = !query || model.id.toLowerCase().includes(query) || owner.toLowerCase().includes(query) || displayName.toLowerCase().includes(query);
+      const matchesCategory = modelCategory === 'all' || classifyModel(model.id) === modelCategory;
+      return matchesSearch && matchesCategory;
+    });
+  };
   const availableInferenceModels = (remoteAi.data?.providers || []).flatMap(provider => (modelLookups[provider.id]?.models || []).filter(model => classifyModel(model.id) === 'text').map(model => ({ ...model, providerId: provider.id, providerName: provider.provider_name || provider.provider_code })));
   const toggleModelSelection = modelId => setSelectedModelIds(current => current.includes(modelId) ? current.filter(id => id !== modelId) : [...current, modelId]);
 
