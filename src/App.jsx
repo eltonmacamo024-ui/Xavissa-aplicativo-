@@ -2964,15 +2964,34 @@ function Sistemas() {
   };
   const selectedAgentProvider = (remoteAi.data?.providers || []).find(provider => provider.id === agentForm.modelProviderId);
   const selectedAgentModel = (modelLookups[agentForm.modelProviderId]?.models || []).find(model => model.id === agentForm.modelId);
-  const agentCompatibility = (() => {
-    if (!agentForm.modelId || !selectedAgentModel) return { level: 'pending', title: 'Selecção pendente', detail: 'Escolha um modelo consultado no módulo Modelos para avaliar a compatibilidade.' };
-    const modelType = classifyModel(selectedAgentModel.id, selectedAgentModel);
+  const agentRecommendations = (() => {
     const text = `${agentForm.name} ${agentForm.subtitle} ${agentForm.description}`.toLowerCase();
-    const textRole = /venda|comercial|cliente|atendimento|suporte|consultor|gestor|administr|analis|relat|assistente|coordena|recursos humanos|rh|marketing|conte[uú]do|invent[aá]rio|stock|armaz[eé]m|finan|contabil/.test(text);
-    const declaredText = Array.isArray(selectedAgentModel.supported_generation_methods) && selectedAgentModel.supported_generation_methods.some(method => /generatecontent|generateanswer|chatcompletion|completion|response/i.test(String(method)));
-    if (modelType === 'text' || declaredText) return { level: 'compatible', title: 'Compatibilidade funcional provável', detail: 'O modelo declara ou indica capacidade de texto e raciocínio, adequada à interpretação de instruções e execução conversacional. A adequação final depende de testes reais com as tarefas do cargo.' };
-    if (modelType === 'other' && textRole) return { level: 'review', title: 'Compatibilidade por confirmar', detail: 'O catálogo não identifica claramente uma capacidade conversacional. Verifique documentação e capacidades do fornecedor antes de atribuir este modelo.' };
-    return { level: 'incompatible', title: 'Possível incompatibilidade', detail: 'O modelo não está identificado como modelo conversacional. Um agente orientado a tarefas e instruções necessita de capacidade de geração de texto.' };
+    const tasks = [
+      { label: 'Atendimento e conversação', test: /atendimento|cliente|suporte|venda|comercial|consulta|responder/ },
+      { label: 'Análise e raciocínio', test: /analis|decis|plane|resolver|problema|estrat|diagn[oó]st/ },
+      { label: 'Conteúdo e comunicação', test: /marketing|divulg|conte[uú]do|redac|comunica|publica/ },
+      { label: 'Dados e relatórios', test: /dados|relat[oó]rio|indicador|c[aá]lculo|finance|contabil|invent[aá]rio/ },
+      { label: 'Operações e processos', test: /opera|process|gest[aã]o|stock|armaz[eé]m|recursos humanos|rh/ }
+    ].filter(item => item.test.test(text)).map(item => item.label);
+    const providers = (remoteAi.data?.providers || []).filter(provider => String(provider.status || '').toLowerCase() === 'active');
+    return providers.flatMap(provider => (modelLookups[provider.id]?.models || [])
+      .filter(model => classifyModel(model.id, model) === 'text')
+      .map(model => {
+        const modelName = String(model.id || '').toLowerCase();
+        const providerName = String(provider.provider_name || provider.provider_code || '').toLowerCase();
+        const advanced = /reason|thinking|pro|opus|sonnet|gemini-2\.5|gpt-5/.test(modelName);
+        const fast = /flash|mini|haiku|nano|fast/.test(modelName);
+        const score = 60 + (advanced && /analis|decis|plane|resolver/.test(text) ? 18 : 0) + (fast && /volume|rápid|rapidez|frequente/.test(text) ? 12 : 0);
+        return { provider, model, score: Math.min(score, 95), contribution: advanced ? 'Maior margem potencial para tarefas de análise e raciocínio complexo.' : fast ? 'Pode favorecer respostas rápidas e tarefas conversacionais frequentes.' : 'Adequado como opção geral de geração de texto e interpretação de instruções.', tasks, providerName };
+      })).sort((x, y) => y.score - x.score);
+  })();
+  const selectedAgentProvider = (remoteAi.data?.providers || []).find(provider => provider.id === agentForm.modelProviderId);
+  const selectedAgentModel = (modelLookups[agentForm.modelProviderId]?.models || []).find(model => model.id === agentForm.modelId);
+  const agentCompatibility = (() => {
+    if (!agentForm.modelId || !selectedAgentModel) return { level: 'pending', title: 'Selecção pendente', detail: 'Defina o cargo e a descrição e escolha um modelo de texto consultado.' };
+    const modelType = classifyModel(selectedAgentModel.id, selectedAgentModel);
+    if (modelType === 'text') return { level: 'compatible', title: 'Compatibilidade funcional provável', detail: 'O modelo está identificado como modelo de texto. A adequação às tarefas específicas ainda deve ser confirmada através de testes reais.' };
+    return { level: 'incompatible', title: 'Modelo não compatível', detail: 'O modelo não está identificado como modelo de texto para este agente.' };
   })();
   const generatedAgentPrompt = [
     `IDENTIDADE DO AGENTE: ${agentForm.name.trim() || '[Nome do agente]'}.`,
@@ -3029,6 +3048,7 @@ function Sistemas() {
   return (
     <section style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 18, minWidth: 0, width: '100%', boxSizing: 'border-box', padding: 'clamp(12px, 3vw, 22px)', borderRadius: 22, background: 'radial-gradient(circle at 8% 0%, rgba(34,197,94,0.10), transparent 28%), radial-gradient(circle at 100% 20%, rgba(245,158,11,0.09), transparent 30%), linear-gradient(145deg, #071426 0%, #0b1930 55%, #07111f 100%)', color: '#f8fafc', border: '1px solid #26364a', overflow: 'hidden' }}>
       <header style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', alignItems: 'start', justifyItems: 'start', gap: 8, width: '100%', minWidth: 0, boxSizing: 'border-box', padding: '18px clamp(14px, 3vw, 24px)', margin: 0, borderRadius: 16, background: 'linear-gradient(110deg, #10243a 0%, #0c1b30 70%, #10251f 100%)', border: '1px solid #31465c', borderLeft: '4px solid #22c55e' }}>
+        {screenStack.length > 1 && <button type="button" onClick={back} style={lightButton}><ArrowLeft size={15} style={{ verticalAlign: 'middle', marginRight: 6 }} />Voltar ao painel anterior</button>}
         <p style={{ display: 'block', width: '100%', margin: 0, color: '#86efac', fontSize: 11, lineHeight: 1.4, fontWeight: 800, letterSpacing: 1.7 }}>CENTRO DE CONTROLO DA PLATAFORMA</p>
         <h1 style={{ display: 'block', width: '100%', margin: 0, color: '#fff', fontSize: 'clamp(25px, 5vw, 34px)', lineHeight: 1.15, fontWeight: 800, overflowWrap: 'anywhere' }}>Sistemas</h1>
         <p style={{ display: 'block', width: '100%', maxWidth: 620, margin: 0, color: '#cbd5e1', fontSize: 14, lineHeight: 1.55 }}>Gestão central dos produtos, plataformas e inteligência administrativa da XAVISSA.</p>
@@ -3271,11 +3291,12 @@ function Sistemas() {
               <section style={{ display: 'grid', gap: 8, padding: 12, border: '1px solid #40536b', borderRadius: 10, background: '#0b1d33' }}>
                 <strong style={{ color: '#86efac' }}>Fornecedor e modelo recomendados</strong>
                 <p style={{ margin: 0, color: '#cbd5e1', fontSize: 12 }}>As recomendações consideram fornecedores activos e modelos de texto efectivamente consultados no módulo Modelos. A compatibilidade funcional é indicativa e deve ser confirmada por teste real.</p>
+                <div style={{ padding: 10, border: '1px solid #40536b', borderRadius: 9, background: '#102039' }}><strong style={{ color: '#86efac' }}>Necessidades identificadas na função</strong><p style={{ margin: '5px 0 0', color: '#cbd5e1', fontSize: 12 }}>{agentRecommendations.length ? [...new Set(agentRecommendations.flatMap(item => item.tasks))].join(' · ') || 'Interpretação de instruções e comunicação' : 'Preencha a descrição funcional para identificar capacidades relevantes.'}</p></div>
                 <label style={{ display: 'grid', gap: 5 }}>Fornecedor activo<select required style={fieldStyle} value={agentForm.modelProviderId} onChange={e => setAgentForm({ ...agentForm, modelProviderId: e.target.value, modelId: '' })}><option value="">Seleccionar fornecedor</option>{(remoteAi.data?.providers || []).filter(provider => String(provider.status || '').toLowerCase() === 'active').map(provider => <option key={provider.id} value={provider.id}>{provider.provider_name || provider.provider_code}</option>)}</select></label>
-                <label style={{ display: 'grid', gap: 5 }}>Modelo consultado<select required style={fieldStyle} value={agentForm.modelId} onChange={e => setAgentForm({ ...agentForm, modelId: e.target.value })}><option value="">Seleccionar modelo recomendado</option>{(modelLookups[agentForm.modelProviderId]?.models || []).filter(model => classifyModel(model.id, model) === 'text').map(model => <option key={model.id} value={model.id}>{model.id}</option>)}</select></label>
-                {!agentForm.modelProviderId && <small style={{ color: '#fbbf24' }}>Preencha primeiro o cargo e a descrição. Depois escolha um fornecedor activo com catálogo consultado.</small>}
-                {agentForm.modelProviderId && !(modelLookups[agentForm.modelProviderId]?.models || []).length && <small style={{ color: '#fbbf24' }}>Ainda não há modelos carregados para este fornecedor. Consulte o catálogo no módulo Modelos e regresse ao cadastro.</small>}
-                {agentForm.modelId && <div style={{ padding: 10, borderRadius: 8, background: '#102039', border: agentCompatibility.level === 'compatible' ? '1px solid #16a34a' : '1px solid #d97706' }}><strong>{agentCompatibility.title}</strong><p style={{ margin: '5px 0 0', color: '#cbd5e1', fontSize: 12, lineHeight: 1.5 }}>{agentCompatibility.detail}</p><p style={{ margin: '7px 0 0', color: '#86efac', fontSize: 12 }}>Contributo esperado: interpretação de instruções, geração de respostas e apoio às tarefas descritas. Capacidades adicionais dependem do modelo seleccionado e da integração validada.</p></div>}
+                {agentForm.modelProviderId && <small style={{ color: '#cbd5e1' }}>{modelLookups[agentForm.modelProviderId]?.models?.length ? 'Modelos consultados disponíveis para este fornecedor.' : 'Consulte primeiro o catálogo deste fornecedor no módulo Modelos.'}</small>}
+                <label style={{ display: 'grid', gap: 5 }}>Modelo de IA<select required style={fieldStyle} value={agentForm.modelId} onChange={e => setAgentForm({ ...agentForm, modelId: e.target.value })}><option value="">Seleccionar modelo</option>{(modelLookups[agentForm.modelProviderId]?.models || []).filter(model => classifyModel(model.id, model) === 'text').map(model => <option key={model.id} value={model.id}>{model.id}</option>)}</select></label>
+                {agentRecommendations.length > 0 && <div style={{ display: 'grid', gap: 7 }}><strong style={{ color: '#86efac' }}>Recomendações para esta função</strong>{agentRecommendations.slice(0,8).map(item => <button key={item.provider.id + item.model.id} type="button" onClick={() => setAgentForm(current => ({ ...current, modelProviderId: item.provider.id, modelId: item.model.id }))} style={{ ...lightButton, textAlign: 'left', display: 'grid', gap: 4 }}><strong>{item.provider.provider_name || item.provider.provider_code} · {item.model.id}</strong><span style={{ color: '#86efac', fontSize: 12 }}>Adequação indicativa: {item.score}/100</span><span style={{ color: '#cbd5e1', fontSize: 12 }}>{item.contribution}</span></button>)}</div>}
+                {agentForm.modelId && <div style={{ padding: 10, borderRadius: 8, background: '#102039', border: agentCompatibility.level === 'compatible' ? '1px solid #16a34a' : '1px solid #d97706' }}><strong>{agentCompatibility.title}</strong><p style={{ margin: '5px 0 0', color: '#cbd5e1', fontSize: 12, lineHeight: 1.5 }}>{agentCompatibility.detail}</p></div>}
               </section>
               <section style={{ display: 'grid', gap: 7, padding: 12, border: '1px solid #40536b', borderRadius: 10, background: '#0b1d33' }}><strong style={{ color: '#86efac' }}>Prompt profissional gerado automaticamente</strong><pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', margin: 0, padding: 10, borderRadius: 8, background: '#102039', color: '#e2e8f0', fontSize: 12, lineHeight: 1.5 }}>{generatedAgentPrompt}</pre></section>
               <div style={{ padding: 10, border: '1px dashed #64748b', borderRadius: 9, color: '#cbd5e1', fontSize: 12 }}>Produtos só serão associados na etapa contratual, usando produtos oficiais existentes e activos.</div>
