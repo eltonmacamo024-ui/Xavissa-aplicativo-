@@ -39,7 +39,8 @@ import {
   Sparkles,
   Bot,
   Wrench,
-  BookOpen
+  BookOpen,
+  FlaskConical
 } from 'lucide-react';
 
 import {
