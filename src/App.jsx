@@ -3229,10 +3229,10 @@ function Sistemas() {
             </>}
           </div>}
           {screen.type === 'aiFeature' && screen.featureId === 'agents' ? <>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap', margin: '18px 0 12px' }}><h3 style={{ margin: 0 }}>Agentes oficiais</h3><button type="button" style={primaryButton} onClick={openNewAgent}>+ Iniciar cadastro</button></div>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap', margin: '18px 0 12px' }}><h3 style={{ margin: 0 }}>Propostas de agentes</h3><button type="button" style={primaryButton} onClick={openNewAgent}>+ Preparar proposta</button></div>
             {agents.length ? <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: 10 }}>
               {agents.map(agent => <button type="button" key={agent.id} onClick={() => go({ type: 'agent', agentId: agent.id })} style={{ ...cardBase, border: greenBorder, textAlign: 'left', cursor: 'pointer' }}><strong>{agent.name}</strong><small style={{ color: '#cbd5e1' }}>{agent.subtitle}</small><small style={{ color: '#86efac' }}>Rascunho local, não aprovado</small></button>)}
-            </div> : <div style={{ padding: 14, border: '1px dashed #64748b', borderRadius: 10, color: '#cbd5e1' }}>Ainda não existem agentes oficiais registados. Os agentes demonstrativos foram retirados. O cadastro oficial será disponibilizado após a implementação do processo de validação e aprovação.</div>}
+            </div> : <div style={{ padding: 14, border: '1px dashed #64748b', borderRadius: 10, color: '#cbd5e1' }}>Ainda não existem agentes oficiais registados. Os agentes demonstrativos foram retirados. Pode preparar propostas locais, mas o cadastro oficial só será aberto quando estiverem implementados o registo remoto, a validação e a aprovação.</div>}
           </> : null}
           {screen.type === 'aiFeature' && screen.featureId === 'associations' ? <div style={{ marginTop: 15, padding: 14, border: '1px dashed #64748b', borderRadius: 10, color: '#cbd5e1' }}>Ainda não existem associações oficiais. As associações só poderão ser criadas entre agentes aprovados e produtos ou módulos registados no catálogo oficial.</div> : null}
           {screen.type === 'systemFeature' && screen.featureId === 'catalog' ? <div style={{ marginTop: 15, padding: 14, border: '1px dashed #64748b', borderRadius: 10, color: '#cbd5e1' }}>O catálogo está sem produtos demonstrativos. Os produtos oficiais serão apresentados apenas quando forem registados e validados na fonte administrativa.</div> : null}
@@ -3246,19 +3246,19 @@ function Sistemas() {
         <form onSubmit={saveAgent} style={{ ...cardBase, border: greenBorder, display: 'grid', gap: 12 }}>
           <div>
             <p style={{ margin: '0 0 6px', color: '#86efac', fontSize: 11, fontWeight: 800, letterSpacing: 1.3 }}>CONFIGURAÇÃO DO AGENTE</p>
-            <h2 style={{ margin: '0 0 6px', color: '#fff' }}>{editingAgentId ? 'Personalizar agente' : 'Criar novo agente'}</h2>
-            <p style={{ margin: 0, color: '#cbd5e1' }}>Defina a identidade, o objetivo e as instruções do agente. Será guardado como rascunho local.</p>
+            <h2 style={{ margin: '0 0 6px', color: '#fff' }}>{editingAgentId ? 'Editar proposta de agente' : 'Preparar proposta de agente'}</h2>
+            <p style={{ margin: 0, color: '#cbd5e1' }}>Registe uma proposta inicial de identidade, finalidade e comportamento. Esta informação fica apenas neste navegador: não cria um agente oficial, não é enviada ao Supabase e não concede permissões.</p>
           </div>
           <label style={{ display: 'grid', gap: 6 }}>Nome<input required style={fieldStyle} value={agentForm.name} onChange={e => setAgentForm({ ...agentForm, name: e.target.value })} /></label>
           <label style={{ display: 'grid', gap: 6 }}>Especialidade<input style={fieldStyle} value={agentForm.subtitle} onChange={e => setAgentForm({ ...agentForm, subtitle: e.target.value })} /></label>
           <label style={{ display: 'grid', gap: 6 }}>Descrição<textarea required rows={3} style={fieldStyle} value={agentForm.description} onChange={e => setAgentForm({ ...agentForm, description: e.target.value })} /></label>
           <label style={{ display: 'grid', gap: 6 }}>Instruções principais<textarea required rows={5} style={fieldStyle} value={agentForm.instructions} onChange={e => setAgentForm({ ...agentForm, instructions: e.target.value })} /></label>
           <label style={{ display: 'grid', gap: 6 }}>Modelo pretendido (opcional)<input style={fieldStyle} value={agentForm.model} onChange={e => setAgentForm({ ...agentForm, model: e.target.value })} placeholder="Será associado ao catálogo de modelos quando integrado" /></label>
-          <div style={{ display: 'flex', gap: 9, flexWrap: 'wrap' }}><button type="submit" style={primaryButton}>Guardar rascunho</button><button type="button" style={lightButton} onClick={() => setAgentFormOpen(false)}>Cancelar</button></div>
+          <div style={{ display: 'flex', gap: 9, flexWrap: 'wrap' }}><button type="submit" style={primaryButton}>Guardar proposta local</button><button type="button" style={lightButton} onClick={() => setAgentFormOpen(false)}>Cancelar</button></div>
         </form>
       )}
       {notice && <div role="status" style={{ padding: 12, borderRadius: 9, background: '#102d22', border: greenBorder, color: '#bbf7d0' }}>{notice}</div>}
-      <p style={{ color: '#94a3b8', fontSize: 11, margin: 0 }}>A leitura administrativa do Supabase está preparada nesta versão. Os quatro agentes predefinidos e os rascunhos continuam locais e separados dos agentes remotos. Esta fase não executa INSERT, UPDATE, DELETE, operações Vault, aprovações, publicações nem execuções de agentes.</p>
+      <p style={{ color: '#94a3b8', fontSize: 11, margin: 0 }}>A leitura administrativa do Supabase está preparada nesta versão. Não existem agentes nem produtos demonstrativos. As propostas guardadas neste navegador permanecem separadas dos registos remotos. O cadastro oficial, as associações, contratos, aprovações e activações dependem de implementação e validação próprias. Esta fase não executa INSERT, UPDATE, DELETE, operações Vault, aprovações, publicações nem execuções de agentes.</p>
     </section>
   );
 }
