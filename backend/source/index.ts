@@ -1,5 +1,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { isAllowedOrigin, validProviderBaseUrl, validIntegrationType, validUuid, validSecret } from "./policy.mjs";
+import { writeAudit } from "./audit.mjs";
+import { deleteVaultSecretBestEffort } from "./vault-operations.mjs";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SUPABASE_ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY")!;
@@ -43,23 +45,6 @@ function response(
       "Cache-Control": "no-store",
     },
   });
-}
-
-async function writeAudit(
-  adminClient: ReturnType<typeof createClient<any>>,
-  record: Record<string, unknown>,
-) {
-  const { error } = await adminClient
-    .from("ai_provider_audit_logs")
-    .insert(record);
-
-  if (error) {
-    console.error("AUDIT ERROR:", error.message);
-
-    throw new Error(
-      "Não foi possível registar a auditoria da operação.",
-    );
-  }
 }
 
 type ProviderAdapter = {
@@ -318,7 +303,7 @@ async function testProviderConnection(
     clearTimeout(timeout);
   }
 
-  await writeAudit(adminClient, {
+  const auditResult = await writeAudit(adminClient, {
     provider_id: providerId,
     user_id: userId,
     action: "provider_connection_tested",
@@ -332,7 +317,11 @@ async function testProviderConnection(
     },
   });
 
-  return response(result, 200, origin);
+  return response(
+    { ...result, audit_recorded: auditResult.recorded },
+    200,
+    origin,
+  );
 }
 
 async function listAvailableModels(
@@ -807,7 +796,7 @@ if (
   throw error;
 }
 
-      await writeAudit(adminClient, {
+      const auditResult = await writeAudit(adminClient, {
         provider_id: data.id,
         user_id: user.id,
         action: "provider_created",
@@ -824,6 +813,7 @@ if (
           success: true,
           message: "Fornecedor criado com sucesso.",
           provider: data,
+          audit_recorded: auditResult.recorded,
         },
         200,
         origin,
@@ -1010,7 +1000,7 @@ if (readError) throw readError;
 
 if (error) throw error;
 
-      await writeAudit(adminClient, {
+      const auditResult = await writeAudit(adminClient, {
         provider_id,
         user_id: user.id,
         action: "provider_updated",
@@ -1024,6 +1014,7 @@ if (error) throw error;
           success: true,
           message: "Fornecedor actualizado.",
           provider: data,
+          audit_recorded: auditResult.recorded,
         },
         200,
         origin,
@@ -1115,7 +1106,7 @@ if (readError) throw readError;
 
 if (error) throw error; 
 
-      await writeAudit(adminClient, {
+      const auditResult = await writeAudit(adminClient, {
         provider_id,
         user_id: user.id,
         action: "provider_status_changed",
@@ -1129,6 +1120,7 @@ if (error) throw error;
           success: true,
           message: "Estado atualizado.",
           provider: data,
+          audit_recorded: auditResult.recorded,
         },
         200,
         origin,
@@ -1238,31 +1230,39 @@ if (error) throw error;
           .single();
 
       if (insertError || !credential) {
-        const { error: cleanupError } =
-          await adminClient.rpc("ai_vault_delete_secret", {
-            p_secret_id: secretId,
-          });
-
-        if (cleanupError) {
-          console.error(
-            "VAULT CLEANUP ERROR:",
-            cleanupError.message,
-          );
-        }
+        const cleanupSucceeded = await deleteVaultSecretBestEffort(
+          adminClient,
+          secretId,
+        );
 
         console.error(
           "CREDENTIAL INSERT ERROR:",
           insertError?.message,
         );
 
+        if (!cleanupSucceeded) {
+          return response(
+            {
+              success: false,
+              partial: true,
+              requires_admin_review: true,
+              code: "VAULT_SECRET_ORPHANED",
+              error:
+                "A credencial não foi associada ao fornecedor e não foi possível confirmar a remoção do segredo criado no Vault. É necessária uma verificação administrativa.",
+            },
+            500,
+            origin,
+          );
+        }
+
         return response(
-          { error: "Não foi possível associar a credencial ao fornecedor." },
+          { error: "Não foi possível associar a credencial ao fornecedor. O segredo temporário foi removido do Vault." },
           500,
           origin,
         );
       }
 
-      await writeAudit(adminClient, {
+      const auditResult = await writeAudit(adminClient, {
         provider_id,
         user_id: user.id,
         action: "provider_credential_created",
@@ -1284,6 +1284,7 @@ if (error) throw error;
             status: credential.status,
             created_at: credential.created_at,
           },
+          audit_recorded: auditResult.recorded,
         },
         200,
         origin,
@@ -1382,7 +1383,7 @@ if (error) throw error;
           origin,
         );
       }
-      await writeAudit(adminClient, {
+      const auditResult = await writeAudit(adminClient, {
         provider_id,
         user_id: user.id,
         action: "provider_credential_updated",
@@ -1400,6 +1401,7 @@ if (error) throw error;
           success: true,
           message: "Credencial actualizada com segurança.",
           credential: updated,
+          audit_recorded: auditResult.recorded,
         },
         200,
         origin,
