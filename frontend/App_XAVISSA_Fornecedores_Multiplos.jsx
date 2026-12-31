@@ -45,7 +45,7 @@ import {
 import {
   supabase,
   isSupabaseConfigured
-} from './lib/supabase';
+} from '../src/lib/supabase';
 
 const items = [
   ['Administração Principal', '/administracao-principal', ShieldCheck],
