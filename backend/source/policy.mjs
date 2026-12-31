@@ -20,8 +20,8 @@ export function isAllowedOrigin(origin) {
     if (url.protocol !== "https:" || url.port || url.username || url.password) {
       return false;
     }
-    return /^xavissa-aplicativo-tp8q-[a-z0-9-]+-er-admin1\\.vercel\\.app$/i.test(url.hostname) ||
-      /^xavissa-aplicativo-[a-z0-9-]+-er-admin1\\.vercel\\.app$/i.test(url.hostname);
+    return /^xavissa-aplicativo-tp8q-[a-z0-9-]+-er-admin1\.vercel\.app$/i.test(url.hostname) ||
+      /^xavissa-aplicativo-[a-z0-9-]+-er-admin1\.vercel\.app$/i.test(url.hostname);
   } catch {
     return false;
   }
