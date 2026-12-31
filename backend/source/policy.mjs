@@ -30,7 +30,7 @@ export function validProviderBaseUrl(providerCode, value) {
     const url = new URL(value);
     return url.protocol === "https:" &&
       !url.username && !url.password &&
-      url.origin + url.pathname.replace(/\\/$/, "") === expected &&
+      url.origin + url.pathname.replace(/\/$/, "") === expected &&
       url.search === "" && url.hash === "";
   } catch {
     return false;
