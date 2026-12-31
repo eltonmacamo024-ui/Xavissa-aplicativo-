@@ -167,6 +167,8 @@ begin
   exception when sqlstate '42501' then null;
   end;
 
+  -- Restore the active administrator identity before testing the missing provider.
+  perform set_config('request.jwt.claim.sub', '11111111-1111-4111-8111-111111111111', true);
   begin
     perform * from public.set_ai_provider_status_with_audit(
       'cccccccc-cccc-4ccc-8ccc-cccccccccccc', 'active',
