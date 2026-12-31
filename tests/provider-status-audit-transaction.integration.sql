@@ -78,9 +78,6 @@ begin
   if has_function_privilege('anon', fn, 'EXECUTE') then
     raise exception 'anon unexpectedly has EXECUTE';
   end if;
-  if has_function_privilege('authenticated', fn, 'EXECUTE') then
-    raise exception 'authenticated unexpectedly has EXECUTE';
-  end if;
   if has_function_privilege('service_role', fn, 'EXECUTE') then
     raise exception 'service_role unexpectedly has EXECUTE';
   end if;
@@ -185,8 +182,9 @@ before insert on public.ai_provider_audit_logs
 for each row execute function public.reject_fixture_audit_insert();
 
 set role authenticated;
-do $$
+do $
 begin
+  perform set_config('request.jwt.claim.sub', '11111111-1111-4111-8111-111111111111', true);
   begin
     perform * from public.set_ai_provider_status_with_audit(
       'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', 'active',
