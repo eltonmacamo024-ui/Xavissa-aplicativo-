@@ -61,8 +61,23 @@ test("service role key is not exposed to the frontend", () => {
   assert.doesNotMatch(frontend, /SUPABASE_SERVICE_ROLE_KEY|service_role/i);
 });
 
-test("provider activation remains blocked pending human approval", () => {
-  assert.match(backend, /status === "active"[\s\S]{0,500}HUMAN_APPROVAL_REQUIRED/);
+test("provider activation and deactivation are available to the authenticated primary admin", () => {
+  const statusStart = backend.indexOf('if (action === "set_provider_status")');
+  const statusEnd = backend.indexOf("// REGISTAR NOVA CREDENCIAL", statusStart);
+  assert.ok(statusStart >= 0 && statusEnd > statusStart);
+  const statusBlock = backend.slice(statusStart, statusEnd);
+  assert.match(statusBlock, /"active"/);
+  assert.match(statusBlock, /"inactive"/);
+  assert.match(statusBlock, /\.from\("ai_providers"\)[\s\S]*?\.update\(/);
+  assert.doesNotMatch(statusBlock, /HUMAN_APPROVAL_REQUIRED/);
+});
+
+test("active application exposes provider activation and deactivation controls", async () => {
+  const app = await readFile(new URL("../src/App.jsx", import.meta.url), "utf8");
+  assert.match(app, /action: 'set_provider_status'/);
+  assert.match(app, /Activar fornecedor/);
+  assert.match(app, /Desactivar fornecedor/);
+  assert.match(app, /changeProviderStatus/);
 });
 
 test("credential status response does not expose secret material or Vault references", () => {
