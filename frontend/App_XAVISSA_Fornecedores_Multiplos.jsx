@@ -2737,9 +2737,15 @@ function Sistemas() {
           results: { ...current.results, [provider.id]: { success: false, message } }
         }));
       } else {
+        const result = data || { success: false, message: 'A função não devolveu um resultado.' };
         setProviderTest(current => ({
           ...current,
-          results: { ...current.results, [provider.id]: data || { success: false, message: 'A função não devolveu um resultado.' } }
+          results: {
+            ...current.results,
+            [provider.id]: result.audit_recorded === false
+              ? { ...result, message: `${result.message || 'Teste concluído.'} A auditoria não foi registada e requer revisão administrativa.` }
+              : result
+          }
         }));
       }
     } catch (error) {
