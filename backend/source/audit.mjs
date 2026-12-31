@@ -6,7 +6,7 @@
  * an ambiguous HTTP 500 response. Callers expose recorded=false so an
  * administrator can distinguish a completed operation from a fully audited one.
  *
- * @param {{ from: (table: string) => { insert: (record: Record<string, unknown>) => Promise<{ error?: { message?: string } | null }> } }} adminClient
+ * @param {any} adminClient
  * @param {Record<string, unknown>} record
  * @param {{ error?: (...args: unknown[]) => void }} logger
  * @returns {Promise<{ recorded: boolean }>}
