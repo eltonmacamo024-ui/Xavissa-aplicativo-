@@ -40,7 +40,7 @@ jobs:
         with:
           node-version: 22
       - name: Run contract tests
-        run: node --test tests/xavissa-admin-contract.test.mjs
+        run: node --test tests/*.test.mjs
 
   deno-check:
     name: Deno backend type check
