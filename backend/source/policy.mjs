@@ -41,10 +41,12 @@ export function validIntegrationType(value) {
   return ["api", "compatible_api", "custom"].includes(value);
 }
 
+/** @param {unknown} value @returns {value is string} */
 export function validUuid(value) {
   return typeof value === "string" && UUID_REGEX.test(value);
 }
 
+/** @param {unknown} value @returns {value is string} */
 export function validSecret(value) {
   return typeof value === "string" &&
     value.trim().length >= 10 && value.length <= 10000;
