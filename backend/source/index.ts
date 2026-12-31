@@ -1102,7 +1102,7 @@ if (error) throw error;
     // ALTERAR ESTADO DO FORNECEDOR
     // ==================================================
 
-        if (action === "set_provider_status") {
+    if (action === "set_provider_status") {
       const { provider_id, status } = body;
 
       const allowedProviderStatuses: string[] = [
@@ -1116,75 +1116,54 @@ if (error) throw error;
         typeof status !== "string" ||
         !allowedProviderStatuses.includes(status)
       ) {
+        return response({ error: "Estado inválido." }, 400, origin);
+      }
+
+      const { data, error } = await adminClient.rpc(
+        "set_ai_provider_status_with_audit",
+        {
+          p_provider_id: provider_id,
+          p_status: status,
+          p_actor_user_id: user.id,
+        },
+      );
+
+      if (error) {
+        console.error("PROVIDER STATUS TRANSACTION ERROR:", error.message);
         return response(
-          { error: "Estado inválido." },
-          400,
+          {
+            success: false,
+            error: "Não foi possível alterar o estado e confirmar a auditoria. Nenhuma alteração foi confirmada.",
+            code: "PROVIDER_STATUS_TRANSACTION_FAILED",
+          },
+          error.code === "P0002" ? 404 : error.code === "42501" ? 403 : 500,
           origin,
         );
       }
 
-      const { data: oldProvider, error: readError } =
-        await adminClient
-          .from("ai_providers")
-          .select("id, provider_code, provider_name, status")
-          .eq("id", provider_id)
-          .single();
-
-      if (readError?.code === "PGRST116" || (!readError && !oldProvider)) {
-  return response(
-    {
-      success: false,
-      error: "Fornecedor não encontrado.",
-      code: "PROVIDER_NOT_FOUND",
-    },
-    404,
-    origin,
-  );
-}
-
-if (readError) throw readError;
-
-      const { data, error } = await adminClient
-        .from("ai_providers")
-        .update({
-          status,
-          updated_at: new Date().toISOString(),
-        })
-        .eq("id", provider_id)
-        .select(
-          "id, provider_code, provider_name, status, updated_at",
-        )
-        .single();
-
-      if (error?.code === "PGRST116" || (!error && !data)) {
-  return response(
-    {
-      success: false,
-      error: "Fornecedor não encontrado ou já não disponível para atualização.",
-      code: "PROVIDER_NOT_FOUND",
-    },
-    404,
-    origin,
-  );
-}
-
-if (error) throw error; 
-
-      const auditResult = await writeAudit(adminClient, {
-        provider_id,
-        user_id: user.id,
-        action: "provider_status_changed",
-        entity_type: "ai_provider",
-        old_data: { status: oldProvider.status },
-        new_data: { status },
-      });
+      const provider = Array.isArray(data) ? data[0] : data;
+      if (!provider?.provider_id || provider.status !== status) {
+        return response(
+          {
+            success: false,
+            error: "A operação transaccional não devolveu confirmação válida.",
+            code: "PROVIDER_STATUS_TRANSACTION_UNCONFIRMED",
+          },
+          500,
+          origin,
+        );
+      }
 
       return response(
         {
           success: true,
-          message: "Estado atualizado.",
-          provider: data,
-          audit_recorded: auditResult.recorded,
+          message: "Estado actualizado e auditoria registada na mesma transacção.",
+          provider: {
+            id: provider.provider_id,
+            status: provider.status,
+            updated_at: provider.updated_at,
+          },
+          audit_recorded: true,
         },
         200,
         origin,
