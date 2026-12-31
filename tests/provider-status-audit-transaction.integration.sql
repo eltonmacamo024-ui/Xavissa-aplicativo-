@@ -138,6 +138,17 @@ begin
   exception when sqlstate '22023' then null;
   end;
 
+  -- A primary admin cannot claim a different actor identity.
+  begin
+    perform * from public.set_ai_provider_status_with_audit(
+      'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'maintenance',
+      '22222222-2222-4222-8222-222222222222');
+    raise exception 'mismatched actor identity was accepted';
+  exception when sqlstate '42501' then null;
+  end;
+
+  -- An inactive administrator must be rejected when auth.uid is that user.
+  perform set_config('request.jwt.claim.sub', '22222222-2222-4222-8222-222222222222', true);
   begin
     perform * from public.set_ai_provider_status_with_audit(
       'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'maintenance',
@@ -146,6 +157,8 @@ begin
   exception when sqlstate '42501' then null;
   end;
 
+  -- An unknown user must be rejected when auth.uid is that user.
+  perform set_config('request.jwt.claim.sub', '33333333-3333-4333-8333-333333333333', true);
   begin
     perform * from public.set_ai_provider_status_with_audit(
       'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'maintenance',
