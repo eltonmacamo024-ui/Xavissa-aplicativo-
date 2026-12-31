@@ -3,6 +3,8 @@ export const ALLOWED_ORIGINS = [
   "https://xavissa-aplicativo-tp8q-iz9cgq9pw-er-admin1.vercel.app",
   "https://xavissa-aplicativo-tp8q-dusoctz7z-er-admin1.vercel.app",
   "https://xavissa-aplicativo-tp8q.vercel.app",
+  "https://xavissa-aplicativo.vercel.app",
+  "https://xavissa-aplicativo-tp8q-onfvmcdt6-er-admin1.vercel.app",
 ];
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
