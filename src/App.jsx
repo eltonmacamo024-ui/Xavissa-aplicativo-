@@ -2788,7 +2788,7 @@ function Sistemas() {
   const classifyModel = (modelId, model = null) => {
     const id = String(modelId || '').toLowerCase();
     const methods = Array.isArray(model?.supported_generation_methods)
-      ? model.supported_generation_methods.map(method => String(method).toLowerCase().replace(/[\\s_-]/g, ''))
+      ? model.supported_generation_methods.map(method => String(method).toLowerCase().replace(/[\s_-]/g, ''))
       : [];
 
     // Capacidades específicas têm prioridade sobre métodos genéricos de geração.
@@ -2799,7 +2799,7 @@ function Sistemas() {
     if (/moderation|omni-moderation/.test(id)) return 'moderation';
 
     // Métodos de resposta conversacional e de geração de conteúdo são classificados como texto.
-    if (methods.some(method => /generatecontent|generateanswer|generatechat|chatcompletion|completion|responses?/.test(method))) return 'text';
+    if (methods.some(method => method === 'generateanswer' || method === 'generatecontent' || method === 'generatechat' || method === 'chatcompletion' || method === 'completion' || method === 'response' || method === 'responses')) return 'text';
     if (/gpt|chat|o1|o3|o4|codex|gemini|claude|llama|mistral|command/.test(id)) return 'text';
     return 'other';
   };
