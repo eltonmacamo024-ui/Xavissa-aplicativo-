@@ -3,6 +3,7 @@ import { isAllowedOrigin, validProviderBaseUrl, validIntegrationType, validUuid,
 import { writeAudit } from "./audit.mjs";
 import { deleteVaultSecretBestEffort } from "./vault-operations.mjs";
 import { fetchAllModelPages } from "./model-pagination.mjs";
+import { buildInferenceRequest, parseInferenceResponse } from "./inference-protocol.mjs";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SUPABASE_ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY")!;
@@ -239,32 +240,8 @@ async function testModelInference(
     clearTimeout(catalogueTimeout);
   }
 
-  let endpoint = "";
-  let body: Record<string, unknown>;
-  const headers = {
-    ...adapter.authHeaders(apiKey),
-    "Content-Type": "application/json",
-    Accept: "application/json",
-  };
-  if (adapter.code === "openai") {
-    endpoint = "https://api.openai.com/v1/responses";
-    body = { model: modelId, input: prompt.trim(), max_output_tokens: 600 };
-  } else if (adapter.code === "anthropic") {
-    endpoint = "https://api.anthropic.com/v1/messages";
-    body = {
-      model: modelId,
-      max_tokens: 600,
-      messages: [{ role: "user", content: prompt.trim() }],
-    };
-  } else {
-    const modelName = modelId.slice("models/".length);
-    endpoint = "https://generativelanguage.googleapis.com/v1beta/models/" +
-      encodeURIComponent(modelName) + ":generateContent";
-    body = {
-      contents: [{ role: "user", parts: [{ text: prompt.trim() }] }],
-      generationConfig: { maxOutputTokens: 600 },
-    };
-  }
+  const inferenceRequest = buildInferenceRequest(adapter.code, modelId, prompt.trim(), apiKey);
+  const { endpoint, body, headers } = inferenceRequest;
 
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 45000);
@@ -289,32 +266,15 @@ async function testModelInference(
         model: modelId,
       };
     } else {
-      let outputText = "";
-      if (adapter.code === "openai") {
-        outputText = typeof payload.output_text === "string" ? payload.output_text :
-          (Array.isArray(payload.output) ? payload.output.flatMap((item: any) =>
-            Array.isArray(item?.content) ? item.content : [])
-            .filter((item: any) => item?.type === "output_text")
-            .map((item: any) => typeof item.text === "string" ? item.text : "").join("\n") : "");
-      } else if (adapter.code === "anthropic") {
-        outputText = Array.isArray(payload.content)
-          ? payload.content.filter((item: any) => item?.type === "text")
-            .map((item: any) => typeof item.text === "string" ? item.text : "").join("\n")
-          : "";
-      } else {
-        outputText = Array.isArray(payload.candidates)
-          ? payload.candidates.flatMap((candidate: any) =>
-            Array.isArray(candidate?.content?.parts) ? candidate.content.parts : [])
-            .map((part: any) => typeof part.text === "string" ? part.text : "").join("\n")
-          : "";
-      }
+      const parsed = parseInferenceResponse(adapter.code, payload, modelId);
       result = {
-        success: true,
-        model: payload.model ?? payload.modelVersion ?? modelId,
-        response: outputText,
-        usage: payload.usage ?? payload.usageMetadata ?? null,
+        success: parsed.success,
+        model: parsed.model,
+        response: parsed.response,
+        usage: parsed.usage,
         http_status: apiResponse.status,
-        response_id: payload.id ?? null,
+        response_id: parsed.responseId,
+        ...(parsed.error ? { error: parsed.error } : {}),
       };
     }
   } catch (error) {
