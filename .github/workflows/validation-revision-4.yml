@@ -29,6 +29,19 @@ jobs:
       - name: Validate supplier component imports
         run: npx esbuild frontend/App_XAVISSA_Fornecedores_Multiplos.jsx --bundle --platform=browser --format=esm --outfile=/tmp/xavissa-supplier-component.js
 
+  contract-tests:
+    name: Offline admin security and frontend contract tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Run contract tests
+        run: node --test tests/xavissa-admin-contract.test.mjs
+
   deno-check:
     name: Deno backend type check
     runs-on: ubuntu-latest
