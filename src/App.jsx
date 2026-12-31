@@ -2785,8 +2785,11 @@ function Sistemas() {
 
   // Classificação preliminar baseada apenas no identificador devolvido pela API.
   // Não representa confirmação oficial das capacidades de cada modelo.
-  const classifyModel = modelId => {
+  const classifyModel = (modelId, model = null) => {
     const id = String(modelId || '').toLowerCase();
+    const methods = Array.isArray(model?.supported_generation_methods) ? model.supported_generation_methods.map(method => String(method).toLowerCase()) : [];
+    if (methods.some(method => /generatecontent|generate_content|chat|completion/.test(method))) return 'text';
+    if (methods.some(method => /embed/.test(method))) return 'embeddings';
     if (/embedding|embed/.test(id)) return 'embeddings';
     if (/moderation|omni-moderation/.test(id)) return 'moderation';
     if (/transcribe|tts|audio|voice|whisper|realtime/.test(id)) return 'audio';
@@ -2805,11 +2808,11 @@ function Sistemas() {
       const owner = typeof model.owned_by === 'string' ? model.owned_by : '';
       const displayName = typeof model.display_name === 'string' ? model.display_name : '';
       const matchesSearch = !query || model.id.toLowerCase().includes(query) || owner.toLowerCase().includes(query) || displayName.toLowerCase().includes(query);
-      const matchesCategory = modelCategory === 'all' || classifyModel(model.id) === modelCategory;
+      const matchesCategory = modelCategory === 'all' || classifyModel(model.id, model) === modelCategory;
       return matchesSearch && matchesCategory;
     });
   };
-  const availableInferenceModels = (remoteAi.data?.providers || []).flatMap(provider => (modelLookups[provider.id]?.models || []).filter(model => classifyModel(model.id) === 'text').map(model => ({ ...model, providerId: provider.id, providerName: provider.provider_name || provider.provider_code })));
+  const availableInferenceModels = (remoteAi.data?.providers || []).flatMap(provider => (modelLookups[provider.id]?.models || []).filter(model => classifyModel(model.id, model) === 'text').map(model => ({ ...model, providerId: provider.id, providerName: provider.provider_name || provider.provider_code })));
   const toggleModelSelection = modelId => setSelectedModelIds(current => current.includes(modelId) ? current.filter(id => id !== modelId) : [...current, modelId]);
 
   const loadRemoteAi = async () => {
@@ -3182,10 +3185,10 @@ function Sistemas() {
                       {lookup.error && <p role="alert" style={{ color: '#fbbf24', fontSize: 12, lineHeight: 1.5, margin: 0, overflowWrap: 'anywhere' }}>{lookup.error}</p>}
                       {Array.isArray(lookup.models) && lookup.models.length > 0 && <>
                         <strong style={{ color: '#86efac' }}>{lookup.count} modelos devolvidos por {provider.provider_name || provider.provider_code}</strong>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap', color: '#cbd5e1', fontSize: 12 }}><span>{visibleModels.length} modelo(s) nesta visualização</span><span>{selectedModelIds.length} selecionado(s) localmente</span></div>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap', color: '#cbd5e1', fontSize: 12 }}><span>{visibleModels.length} modelo(s) nesta visualização</span><span>{selectedModelIds.length} modelo(s) seleccionado(s) localmente</span></div>
                         <div style={{ display: 'grid', gap: 7, maxHeight: 420, overflowY: 'auto', paddingRight: 3 }}>
                           {visibleModels.map(model => {
-                            const category = classifyModel(model.id);
+                            const category = classifyModel(model.id, model);
                             const selectionKey = `${provider.id}:${model.id}`;
                             return <article key={selectionKey} style={{ padding: 10, border: selectedModelIds.includes(selectionKey) ? '1px solid #22c55e' : '1px solid #40536b', borderRadius: 9, background: '#102039', display: 'grid', gap: 6 }}>
                               <label style={{ display: 'flex', alignItems: 'flex-start', gap: 8, cursor: 'pointer' }}>
