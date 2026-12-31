@@ -2985,8 +2985,6 @@ function Sistemas() {
         return { provider, model, score: Math.min(score, 95), contribution: advanced ? 'Maior margem potencial para tarefas de análise e raciocínio complexo.' : fast ? 'Pode favorecer respostas rápidas e tarefas conversacionais frequentes.' : 'Adequado como opção geral de geração de texto e interpretação de instruções.', tasks, providerName };
       })).sort((x, y) => y.score - x.score);
   })();
-  const selectedAgentProvider = (remoteAi.data?.providers || []).find(provider => provider.id === agentForm.modelProviderId);
-  const selectedAgentModel = (modelLookups[agentForm.modelProviderId]?.models || []).find(model => model.id === agentForm.modelId);
   const agentCompatibility = (() => {
     if (!agentForm.modelId || !selectedAgentModel) return { level: 'pending', title: 'Selecção pendente', detail: 'Defina o cargo e a descrição e escolha um modelo de texto consultado.' };
     const modelType = classifyModel(selectedAgentModel.id, selectedAgentModel);
