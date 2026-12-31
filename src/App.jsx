@@ -2603,6 +2603,7 @@ function Sistemas() {
   const [modelSearch, setModelSearch] = useState('');
   const [modelCategory, setModelCategory] = useState('all');
   const [selectedModelIds, setSelectedModelIds] = useState([]);
+  const [modelTest, setModelTest] = useState({ modelId: '', prompt: 'Responde em português: apresenta-te brevemente e indica uma tarefa em que podes ajudar uma pequena empresa.', loading: false, result: null, error: '' });
   const invokeAiAdmin = async payload => {
     const { data, error } = await supabase.functions.invoke('ai-admin-', { body: payload });
     if (error) {
@@ -2770,6 +2771,26 @@ function Sistemas() {
     } catch (error) {
       setModelLookup({ loading: false, providerId: provider.id, error: error?.message || 'Erro inesperado ao consultar os modelos.', models: [], count: 0 });
     }
+  };
+  const runModelInferenceTest = async () => {
+    const provider = (remoteAi.data?.providers || []).find(item => item.provider_code === 'openai');
+    if (!provider?.id) return setModelTest(current => ({ ...current, error: 'Fornecedor OpenAI não encontrado.' }));
+    if (!remoteAi.diagnostics?.authenticated || remoteAi.diagnostics?.primaryAdmin !== true) return setModelTest(current => ({ ...current, error: 'É necessário iniciar sessão como Administrador Principal.' }));
+    if (!modelTest.modelId) return setModelTest(current => ({ ...current, error: 'Selecciona um modelo antes de executar o teste.' }));
+    if (!modelTest.prompt.trim() || modelTest.prompt.length > 4000) return setModelTest(current => ({ ...current, error: 'A mensagem deve conter entre 1 e 4.000 caracteres.' }));
+    setModelTest(current => ({ ...current, loading: true, error: '', result: null }));
+    try {
+      const { data, error } = await supabase.functions.invoke('ai-admin-', { body: { action: 'test_model_inference', provider_id: provider.id, model_id: modelTest.modelId, prompt: modelTest.prompt } });
+      if (error) {
+        let message = error.message || 'Não foi possível testar o modelo.';
+        try { const payload = await error.context?.json?.(); message = payload?.error || payload?.message || message; } catch {}
+        setModelTest(current => ({ ...current, error: message }));
+      } else if (data?.success !== true) {
+        setModelTest(current => ({ ...current, error: data?.error || 'O modelo não confirmou uma resposta válida.', result: data || null }));
+      } else setModelTest(current => ({ ...current, result: data }));
+    } catch (error) {
+      setModelTest(current => ({ ...current, error: error?.message || 'Erro inesperado ao testar o modelo.' }));
+    } finally { setModelTest(current => ({ ...current, loading: false })); }
   };
   // Classificação preliminar baseada apenas no identificador devolvido pela API.
   // Não representa confirmação oficial das capacidades de cada modelo.
@@ -3134,6 +3155,24 @@ function Sistemas() {
                       {visibleOpenAIModels.length === 0 && <p style={{ color: '#cbd5e1', fontSize: 13 }}>Nenhum modelo corresponde à pesquisa e ao filtro selecionados.</p>}
                     </div>
                     <p style={{ color: '#fbbf24', fontSize: 12, margin: 0 }}>A seleção é temporária nesta página. Ainda não grava, regista, ativa nem altera modelos no Supabase.</p>
+                    <section style={{ display: 'grid', gap: 9, padding: 12, border: '1px solid #0ea5e9', borderRadius: 10, background: '#0b1d33' }}>
+                      <strong>Teste real de inferência</strong>
+                      <small style={{ color: '#cbd5e1' }}>Envia uma mensagem à API do modelo seleccionado. Isto não cria nem activa agentes.</small>
+                      <select aria-label="Modelo para testar" style={fieldStyle} value={modelTest.modelId} onChange={event => setModelTest(current => ({ ...current, modelId: event.target.value, result: null, error: '' }))}>
+                        <option value="">Seleccionar modelo</option>
+                        {modelLookup.models.filter(model => classifyModel(model.id) === 'text').map(model => <option key={model.id} value={model.id}>{model.id}</option>)}
+                      </select>
+                      <textarea aria-label="Mensagem de teste ao modelo" style={{ ...fieldStyle, minHeight: 100, resize: 'vertical' }} maxLength={4000} value={modelTest.prompt} onChange={event => setModelTest(current => ({ ...current, prompt: event.target.value, result: null, error: '' }))} />
+                      <button type="button" style={{ ...primaryButton, opacity: modelTest.loading ? 0.65 : 1 }} disabled={modelTest.loading || modelLookup.models.length === 0} onClick={runModelInferenceTest}>{modelTest.loading ? 'A testar modelo...' : 'Executar teste real'}</button>
+                      {modelTest.error && <p role="alert" style={{ color: '#fbbf24', margin: 0, fontSize: 12 }}>{modelTest.error}</p>}
+                      {modelTest.result && <article style={{ display: 'grid', gap: 7, padding: 10, borderRadius: 8, background: '#102039', border: modelTest.result.success ? '1px solid #16a34a' : '1px solid #d97706' }}>
+                        <strong>{modelTest.result.success ? 'Resposta recebida do modelo' : 'Teste não concluído'}</strong>
+                        {modelTest.result.response && <p style={{ whiteSpace: 'pre-wrap', margin: 0, lineHeight: 1.5 }}>{modelTest.result.response}</p>}
+                        {modelTest.result.error && <p style={{ margin: 0, color: '#fbbf24' }}>{modelTest.result.error}</p>}
+                        <small style={{ color: '#cbd5e1' }}>Modelo: {modelTest.result.model || modelTest.modelId} · HTTP: {modelTest.result.http_status || 'N/D'} · Auditoria: {modelTest.result.audit_recorded ? 'registada' : 'não confirmada'}</small>
+                        {modelTest.result.usage && <small style={{ color: '#cbd5e1' }}>Utilização: {JSON.stringify(modelTest.result.usage)}</small>}
+                      </article>}
+                    </section>
                   </>}
                   {modelLookup.models.length === 0 && !modelLookup.error && <p style={{ color: '#cbd5e1', fontSize: 13, margin: 0 }}>Ainda não consultaste a lista de modelos disponíveis na OpenAI.</p>}
                   {remoteFeatureRows.length > 0 && <div style={{ marginTop: 8, borderTop: '1px solid #40536b', paddingTop: 10 }}>
