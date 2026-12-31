@@ -2601,11 +2601,11 @@ function Sistemas() {
   const [providerCredentialStatus, setProviderCredentialStatus] = useState({});
   const [providerBusy, setProviderBusy] = useState(false);
   const [providerNotice, setProviderNotice] = useState({ type: '', message: '' });
-  const [modelLookup, setModelLookup] = useState({ loading: false, providerId: null, error: '', models: [], count: 0 });
+  const [modelLookups, setModelLookups] = useState({});
   const [modelSearch, setModelSearch] = useState('');
   const [modelCategory, setModelCategory] = useState('all');
   const [selectedModelIds, setSelectedModelIds] = useState([]);
-  const [modelTest, setModelTest] = useState({ modelId: '', prompt: 'Responde em português: apresenta-te brevemente e indica uma tarefa em que podes ajudar uma pequena empresa.', loading: false, result: null, error: '' });
+  const [modelTest, setModelTest] = useState({ providerId: '', modelId: '', prompt: 'Responde em português: apresenta-te brevemente e indica uma tarefa em que podes ajudar uma pequena empresa.', loading: false, result: null, error: '' });
   const invokeAiAdmin = async payload => {
     const { data, error } = await supabase.functions.invoke('ai-admin-', { body: payload });
     if (error) {
@@ -2738,45 +2738,33 @@ function Sistemas() {
       setProviderTest(current => ({ ...current, loadingId: null }));
     }
   };
-  const loadOpenAIModels = async () => {
-    const provider = (remoteAi.data?.providers || []).find(item => item.provider_code === 'openai');
-    if (!provider?.id) {
-      setModelLookup({ loading: false, providerId: null, error: 'Fornecedor OpenAI não encontrado na consulta administrativa.', models: [], count: 0 });
-      return;
-    }
+  const loadProviderModels = async provider => {
+    if (!provider?.id) return;
     if (!remoteAi.diagnostics?.authenticated || remoteAi.diagnostics?.primaryAdmin !== true) {
-      setModelLookup({ loading: false, providerId: provider.id, error: 'É necessário iniciar sessão como Administrador Principal para consultar os modelos.', models: [], count: 0 });
+      setModelLookups(current => ({ ...current, [provider.id]: { loading: false, providerId: provider.id, error: 'É necessário iniciar sessão como Administrador Principal para consultar os modelos.', models: [], count: 0 } }));
       return;
     }
-    setModelLookup(current => ({ ...current, loading: true, providerId: provider.id, error: '' }));
+    setModelLookups(current => ({ ...current, [provider.id]: { ...(current[provider.id] || {}), loading: true, providerId: provider.id, error: '' } }));
     try {
-      const { data, error } = await supabase.functions.invoke('ai-admin-', {
-        body: { action: 'list_available_models', provider_id: provider.id }
-      });
+      const { data, error } = await supabase.functions.invoke('ai-admin-', { body: { action: 'list_available_models', provider_id: provider.id } });
       if (error) {
         let message = error.message || 'Não foi possível consultar os modelos.';
-        try {
-          const response = error.context;
-          if (response && typeof response.json === 'function') {
-            const payload = await response.json();
-            message = payload?.error || payload?.message || message;
-          }
-        } catch {}
-        setModelLookup({ loading: false, providerId: provider.id, error: message, models: [], count: 0 });
+        try { const payload = await error.context?.json?.(); message = payload?.error || payload?.message || message; } catch {}
+        setModelLookups(current => ({ ...current, [provider.id]: { loading: false, providerId: provider.id, error: message, models: [], count: 0 } }));
         return;
       }
       if (!data?.success || !Array.isArray(data.models)) {
-        setModelLookup({ loading: false, providerId: provider.id, error: data?.error || 'A resposta da Edge Function não contém uma lista válida de modelos.', models: [], count: 0 });
+        setModelLookups(current => ({ ...current, [provider.id]: { loading: false, providerId: provider.id, error: data?.error || 'A resposta do fornecedor não contém uma lista válida de modelos.', models: [], count: 0 } }));
         return;
       }
-      setModelLookup({ loading: false, providerId: provider.id, error: '', models: data.models, count: Number(data.count) || data.models.length });
+      setModelLookups(current => ({ ...current, [provider.id]: { loading: false, providerId: provider.id, error: '', models: data.models, count: Number(data.count) || data.models.length } }));
     } catch (error) {
-      setModelLookup({ loading: false, providerId: provider.id, error: error?.message || 'Erro inesperado ao consultar os modelos.', models: [], count: 0 });
+      setModelLookups(current => ({ ...current, [provider.id]: { loading: false, providerId: provider.id, error: error?.message || 'Erro inesperado ao consultar os modelos.', models: [], count: 0 } }));
     }
   };
   const runModelInferenceTest = async () => {
-    const provider = (remoteAi.data?.providers || []).find(item => item.provider_code === 'openai');
-    if (!provider?.id) return setModelTest(current => ({ ...current, error: 'Fornecedor OpenAI não encontrado.' }));
+    const provider = (remoteAi.data?.providers || []).find(item => item.id === modelTest.providerId);
+    if (!provider?.id) return setModelTest(current => ({ ...current, error: 'Selecciona primeiro o fornecedor do modelo.' }));
     if (!remoteAi.diagnostics?.authenticated || remoteAi.diagnostics?.primaryAdmin !== true) return setModelTest(current => ({ ...current, error: 'É necessário iniciar sessão como Administrador Principal.' }));
     if (!modelTest.modelId) return setModelTest(current => ({ ...current, error: 'Selecciona um modelo antes de executar o teste.' }));
     if (!modelTest.prompt.trim() || modelTest.prompt.length > 4000) return setModelTest(current => ({ ...current, error: 'A mensagem deve conter entre 1 e 4.000 caracteres.' }));
@@ -2794,6 +2782,7 @@ function Sistemas() {
       setModelTest(current => ({ ...current, error: error?.message || 'Erro inesperado ao testar o modelo.' }));
     } finally { setModelTest(current => ({ ...current, loading: false })); }
   };
+
   // Classificação preliminar baseada apenas no identificador devolvido pela API.
   // Não representa confirmação oficial das capacidades de cada modelo.
   const classifyModel = modelId => {
@@ -2803,15 +2792,16 @@ function Sistemas() {
     if (/transcribe|tts|audio|voice|whisper|realtime/.test(id)) return 'audio';
     if (/image|dall-e|gpt-image/.test(id)) return 'image';
     if (/video|sora/.test(id)) return 'video';
-    if (/gpt|chat|o1|o3|o4|codex/.test(id)) return 'text';
+    if (/gpt|chat|o1|o3|o4|codex|gemini|claude|llama|mistral|command/.test(id)) return 'text';
     return 'other';
   };
   const modelCategoryLabels = { all: 'Todas as categorias', text: 'Texto e raciocínio', audio: 'Áudio e voz', image: 'Imagem', video: 'Vídeo', embeddings: 'Embeddings', moderation: 'Moderação', other: 'Outros / por identificar' };
-  const visibleOpenAIModels = modelLookup.models.filter(model => {
-    const matchesSearch = !modelSearch || String(model.id || '').toLowerCase().includes(modelSearch.toLowerCase()) || String(model.owned_by || '').toLowerCase().includes(modelSearch.toLowerCase());
+  const visibleModelsForProvider = providerId => (modelLookups[providerId]?.models || []).filter(model => {
+    const matchesSearch = !modelSearch || String(model.id || '').toLowerCase().includes(modelSearch.toLowerCase()) || String(model.owned_by || model.display_name || '').toLowerCase().includes(modelSearch.toLowerCase());
     const matchesCategory = modelCategory === 'all' || classifyModel(model.id) === modelCategory;
     return matchesSearch && matchesCategory;
   });
+  const availableInferenceModels = (remoteAi.data?.providers || []).flatMap(provider => (modelLookups[provider.id]?.models || []).filter(model => classifyModel(model.id) === 'text').map(model => ({ ...model, providerId: provider.id, providerName: provider.provider_name || provider.provider_code })));
   const toggleModelSelection = modelId => setSelectedModelIds(current => current.includes(modelId) ? current.filter(id => id !== modelId) : [...current, modelId]);
 
   const loadRemoteAi = async () => {
@@ -3132,16 +3122,22 @@ function Sistemas() {
                         <div><strong style={{ color: '#86efac' }}>3. Inferência real:</strong> só fica confirmada quando o modelo devolve uma resposta. Pode depender de quota ou créditos do fornecedor.</div>
                       </div>
                       <div style={{ display: 'grid', gap: 9, minWidth: 0, width: '100%' }}>
+                        <label style={{ display: 'grid', gap: 5, minWidth: 0, color: '#cbd5e1', fontSize: 12 }}>Fornecedor
+                          <select aria-label="Fornecedor para testar" style={{ ...fieldStyle, minWidth: 0, maxWidth: '100%' }} value={modelTest.providerId} onChange={event => setModelTest(current => ({ ...current, providerId: event.target.value, modelId: '', result: null, error: '' }))}>
+                            <option value="">Seleccionar fornecedor</option>
+                            {(remoteAi.data?.providers || []).filter(provider => (modelLookups[provider.id]?.models || []).some(model => classifyModel(model.id) === 'text')).map(provider => <option key={provider.id} value={provider.id}>{provider.provider_name || provider.provider_code}</option>)}
+                          </select>
+                        </label>
                         <label style={{ display: 'grid', gap: 5, minWidth: 0, color: '#cbd5e1', fontSize: 12 }}>Modelo de texto disponível no catálogo
                           <select aria-label="Modelo para testar" style={{ ...fieldStyle, minWidth: 0, maxWidth: '100%' }} value={modelTest.modelId} onChange={event => setModelTest(current => ({ ...current, modelId: event.target.value, result: null, error: '' }))}>
                             <option value="">Seleccionar modelo</option>
-                            {modelLookup.models.filter(model => classifyModel(model.id) === 'text').map(model => <option key={model.id} value={model.id}>{model.id}</option>)}
+                            {availableInferenceModels.filter(model => model.providerId === modelTest.providerId).map(model => <option key={model.id} value={model.id}>{model.id}</option>)}
                           </select>
                         </label>
                         <label style={{ display: 'grid', gap: 5, minWidth: 0, color: '#cbd5e1', fontSize: 12 }}>Mensagem para o modelo
                           <textarea aria-label="Mensagem de teste ao modelo" style={{ ...fieldStyle, minHeight: 110, minWidth: 0, maxWidth: '100%', resize: 'vertical', overflowWrap: 'anywhere' }} maxLength={4000} value={modelTest.prompt} onChange={event => setModelTest(current => ({ ...current, prompt: event.target.value, result: null, error: '' }))} />
                         </label>
-                        <button type="button" style={{ ...primaryButton, width: '100%', maxWidth: '100%', boxSizing: 'border-box', whiteSpace: 'normal', overflowWrap: 'anywhere', opacity: modelTest.loading ? 0.65 : 1 }} disabled={modelTest.loading || modelLookup.models.length === 0} onClick={runModelInferenceTest}>{modelTest.loading ? 'A testar modelo...' : 'Executar teste real'}</button>
+                        <button type="button" style={{ ...primaryButton, width: '100%', maxWidth: '100%', boxSizing: 'border-box', whiteSpace: 'normal', overflowWrap: 'anywhere', opacity: modelTest.loading ? 0.65 : 1 }} disabled={modelTest.loading || !availableInferenceModels.some(model => model.providerId === modelTest.providerId)} onClick={runModelInferenceTest}>{modelTest.loading ? 'A testar modelo...' : 'Executar teste real'}</button>
                       </div>
                       {modelTest.error && <p role="alert" style={{ color: '#fbbf24', margin: 0, fontSize: 12, overflowWrap: 'anywhere' }}>{modelTest.error}</p>}
                       {modelTest.result && <article style={{ display: 'grid', gap: 8, minWidth: 0, width: '100%', maxWidth: '100%', boxSizing: 'border-box', overflow: 'hidden', padding: 10, borderRadius: 8, background: '#102039', border: modelTest.result.success ? '1px solid #16a34a' : '1px solid #d97706' }}>
@@ -3154,43 +3150,46 @@ function Sistemas() {
                         {modelTest.result.usage && <small style={{ color: '#cbd5e1', overflowWrap: 'anywhere' }}>Utilização: {JSON.stringify(modelTest.result.usage)}</small>}
                       </article>}
                     </section>
-                </div> : screen.featureId === 'models' ? <div style={{ display: 'grid', gap: 10 }}>
-                  <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
-                    <button type="button" style={{ ...primaryButton, opacity: modelLookup.loading ? 0.65 : 1 }} disabled={modelLookup.loading || remoteAi.loading} onClick={loadOpenAIModels}>
-                      {modelLookup.loading ? 'A consultar modelos...' : 'Consultar modelos disponíveis na OpenAI'}
-                    </button>
-                    <small style={{ color: '#cbd5e1' }}>Consulta apenas de leitura. Não regista nem ativa modelos.</small>
+                </div> : screen.featureId === 'models' ? <div style={{ display: 'grid', gap: 12 }}>
+                  <p style={{ color: '#cbd5e1', fontSize: 12, margin: 0 }}>Cada fornecedor registado tem a sua própria consulta de catálogo. Os resultados são independentes e apenas de leitura.</p>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: 8 }}>
+                    <input aria-label="Pesquisar modelos" style={fieldStyle} value={modelSearch} onChange={event => setModelSearch(event.target.value)} placeholder="Pesquisar por nome ou proprietário" />
+                    <select aria-label="Filtrar categoria" style={fieldStyle} value={modelCategory} onChange={event => setModelCategory(event.target.value)}>{Object.entries(modelCategoryLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select>
                   </div>
-                  {modelLookup.error && <p role="alert" style={{ color: '#fbbf24', fontSize: 12, lineHeight: 1.5, margin: 0 }}>{modelLookup.error}</p>}
-                  {modelLookup.models.length > 0 && <>
-                    <strong style={{ color: '#86efac' }}>{modelLookup.count} modelos devolvidos pela OpenAI</strong>
-                    <p style={{ color: '#cbd5e1', fontSize: 12, margin: 0 }}>Classificação preliminar pelo nome do modelo. As capacidades e a compatibilidade ainda devem ser confirmadas antes do registo ou utilização.</p>
-                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: 8 }}>
-                      <input aria-label="Pesquisar modelos" style={fieldStyle} value={modelSearch} onChange={event => setModelSearch(event.target.value)} placeholder="Pesquisar por nome ou proprietário" />
-                      <select aria-label="Filtrar categoria" style={fieldStyle} value={modelCategory} onChange={event => setModelCategory(event.target.value)}>{Object.entries(modelCategoryLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select>
-                    </div>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap', color: '#cbd5e1', fontSize: 12 }}>
-                      <span>{visibleOpenAIModels.length} modelo(s) nesta visualização</span>
-                      <span>{selectedModelIds.length} selecionado(s) localmente</span>
-                    </div>
-                    <div style={{ display: 'grid', gap: 7, maxHeight: 520, overflowY: 'auto', paddingRight: 3 }}>
-                      {visibleOpenAIModels.map(model => {
-                        const category = classifyModel(model.id);
-                        return <article key={model.id} style={{ padding: 10, border: selectedModelIds.includes(model.id) ? '1px solid #22c55e' : '1px solid #40536b', borderRadius: 9, background: '#102039', display: 'grid', gap: 6 }}>
-                          <label style={{ display: 'flex', alignItems: 'flex-start', gap: 8, cursor: 'pointer' }}>
-                            <input type="checkbox" checked={selectedModelIds.includes(model.id)} onChange={() => toggleModelSelection(model.id)} />
-                            <strong style={{ overflowWrap: 'anywhere' }}>{model.id}</strong>
-                          </label>
-                          <small style={{ color: '#86efac' }}>Categoria indicativa: {modelCategoryLabels[category]}</small>
-                          <small style={{ color: '#cbd5e1' }}>Proprietário: {model.owned_by || 'Não informado'} · Criado: {model.created ? new Date(model.created * 1000).toLocaleDateString() : 'Não informado'}</small>
-                        </article>;
-                      })}
-                      {visibleOpenAIModels.length === 0 && <p style={{ color: '#cbd5e1', fontSize: 13 }}>Nenhum modelo corresponde à pesquisa e ao filtro selecionados.</p>}
-                    </div>
-                    <p style={{ color: '#fbbf24', fontSize: 12, margin: 0 }}>A seleção é temporária nesta página. Ainda não grava, regista, ativa nem altera modelos no Supabase.</p>
-
-                  </>}
-                  {modelLookup.models.length === 0 && !modelLookup.error && <p style={{ color: '#cbd5e1', fontSize: 13, margin: 0 }}>Ainda não consultaste a lista de modelos disponíveis na OpenAI.</p>}
+                  {(remoteAi.data?.providers || []).map(provider => {
+                    const lookup = modelLookups[provider.id] || { loading: false, error: '', models: [], count: 0 };
+                    const visibleModels = visibleModelsForProvider(provider.id);
+                    return <section key={provider.id} style={{ display: 'grid', gap: 9, minWidth: 0, padding: 12, border: '1px solid #40536b', borderRadius: 10, background: '#0b1d33' }}>
+                      <strong style={{ color: '#f8fafc' }}>{provider.provider_name || provider.provider_code}</strong>
+                      <small style={{ color: '#94a3b8' }}>Catálogo independente · {provider.provider_code}</small>
+                      <button type="button" style={{ ...primaryButton, width: '100%', maxWidth: '100%', whiteSpace: 'normal', overflowWrap: 'anywhere', opacity: lookup.loading ? 0.65 : 1 }} disabled={lookup.loading || remoteAi.loading} onClick={() => loadProviderModels(provider)}>
+                        {lookup.loading ? 'A consultar modelos...' : `Consultar modelos disponíveis em ${provider.provider_name || provider.provider_code}`}
+                      </button>
+                      {lookup.error && <p role="alert" style={{ color: '#fbbf24', fontSize: 12, lineHeight: 1.5, margin: 0, overflowWrap: 'anywhere' }}>{lookup.error}</p>}
+                      {lookup.models.length > 0 && <>
+                        <strong style={{ color: '#86efac' }}>{lookup.count} modelos devolvidos por {provider.provider_name || provider.provider_code}</strong>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap', color: '#cbd5e1', fontSize: 12 }}><span>{visibleModels.length} modelo(s) nesta visualização</span><span>{selectedModelIds.length} selecionado(s) localmente</span></div>
+                        <div style={{ display: 'grid', gap: 7, maxHeight: 420, overflowY: 'auto', paddingRight: 3 }}>
+                          {visibleModels.map(model => {
+                            const category = classifyModel(model.id);
+                            const selectionKey = `${provider.id}:${model.id}`;
+                            return <article key={selectionKey} style={{ padding: 10, border: selectedModelIds.includes(selectionKey) ? '1px solid #22c55e' : '1px solid #40536b', borderRadius: 9, background: '#102039', display: 'grid', gap: 6 }}>
+                              <label style={{ display: 'flex', alignItems: 'flex-start', gap: 8, cursor: 'pointer' }}>
+                                <input type="checkbox" checked={selectedModelIds.includes(selectionKey)} onChange={() => setSelectedModelIds(current => current.includes(selectionKey) ? current.filter(id => id !== selectionKey) : [...current, selectionKey])} />
+                                <strong style={{ overflowWrap: 'anywhere' }}>{model.id}</strong>
+                              </label>
+                              <small style={{ color: '#86efac' }}>Categoria indicativa: {modelCategoryLabels[category]}</small>
+                              <small style={{ color: '#cbd5e1' }}>{model.display_name || model.owned_by || model.description || 'Modelo devolvido pelo fornecedor'}</small>
+                              {Array.isArray(model.supported_generation_methods) && <small style={{ color: '#94a3b8' }}>Métodos: {model.supported_generation_methods.join(', ') || 'Não informados'}</small>}
+                            </article>;
+                          })}
+                          {visibleModels.length === 0 && <p style={{ color: '#cbd5e1', fontSize: 13 }}>Nenhum modelo corresponde à pesquisa e ao filtro seleccionados.</p>}
+                        </div>
+                      </>}
+                      {!lookup.loading && !lookup.error && lookup.models.length === 0 && <p style={{ color: '#cbd5e1', fontSize: 13, margin: 0 }}>Ainda não consultaste o catálogo deste fornecedor.</p>}
+                    </section>;
+                  })}
+                  {!(remoteAi.data?.providers || []).length && <p style={{ color: '#cbd5e1', fontSize: 13 }}>Ainda não existem fornecedores registados.</p>}
                   {remoteFeatureRows.length > 0 && <div style={{ marginTop: 8, borderTop: '1px solid #40536b', paddingTop: 10 }}>
                     <strong>Modelos já registados no Supabase: {remoteFeatureRows.length}</strong>
                     {remoteFeatureRows.map(row => <article key={row.id} style={{ padding: 9, marginTop: 7, border: '1px solid #40536b', borderRadius: 9, background: '#102039' }}><strong>{row.title}</strong><small style={{ display: 'block', marginTop: 4, color: '#cbd5e1' }}>{row.meta}</small></article>)}
