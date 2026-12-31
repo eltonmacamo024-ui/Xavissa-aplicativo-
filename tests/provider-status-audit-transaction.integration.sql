@@ -1,13 +1,9 @@
 \set ON_ERROR_STOP on
 
 -- Isolated PostgreSQL integration fixture. Never points at Supabase.
-do $$
-begin
-  if not exists (select 1 from pg_roles where rolname = 'anon') then create role anon nologin; end if;
-  if not exists (select 1 from pg_roles where rolname = 'authenticated') then create role authenticated nologin; end if;
-  if not exists (select 1 from pg_roles where rolname = 'service_role') then create role service_role nologin bypassrls; end if;
-end
-$$;
+create role anon nologin;
+create role authenticated nologin;
+create role service_role nologin bypassrls;
 
 drop table if exists public.ai_provider_audit_logs cascade;
 drop table if exists public.ai_providers cascade;
@@ -57,7 +53,9 @@ grant select on public.platform_administrators to postgres;
 
 -- Fixed fixture identities, used only in this disposable CI database.
 insert into public.platform_administrators (id, user_id, status)
-values (1, '11111111-1111-4111-8111-111111111111', 'active');
+values
+ (1, '11111111-1111-4111-8111-111111111111', 'active'),
+ (2, '22222222-2222-4222-8222-222222222222', 'inactive');
 
 insert into public.ai_providers (id, provider_code, provider_name, status)
 values
@@ -137,7 +135,15 @@ begin
     perform * from public.set_ai_provider_status_with_audit(
       'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'maintenance',
       '22222222-2222-4222-8222-222222222222');
-    raise exception 'non-admin actor was accepted';
+    raise exception 'inactive admin actor was accepted';
+  exception when sqlstate '42501' then null;
+  end;
+
+  begin
+    perform * from public.set_ai_provider_status_with_audit(
+      'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'maintenance',
+      '33333333-3333-4333-8333-333333333333');
+    raise exception 'unknown actor was accepted';
   exception when sqlstate '42501' then null;
   end;
 
@@ -200,7 +206,9 @@ begin
   join pg_namespace n on n.oid=p.pronamespace
   where n.nspname='public' and p.proname='set_ai_provider_status_with_audit';
   if secdef is distinct from true then raise exception 'function is not SECURITY DEFINER'; end if;
-  if not ('search_path=' = any(cfg)) then raise exception 'function search_path is not pinned empty'; end if;
+  if not (cfg @> array['search_path=""']::text[] or cfg @> array['search_path=']::text[]) then
+    raise exception 'function search_path is not pinned empty: %', cfg;
+  end if;
 end
 $$;
 
