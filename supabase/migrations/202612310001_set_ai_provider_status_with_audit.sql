@@ -18,7 +18,7 @@ declare
   v_old_status text;
   v_updated_at timestamptz;
 begin
-  if p_status not in ('active', 'inactive', 'maintenance') then
+  if p_status is null or p_status not in ('active', 'inactive', 'maintenance') then
     raise exception 'Invalid provider status' using errcode = '22023';
   end if;
 
@@ -42,11 +42,11 @@ begin
     raise exception 'Provider not found' using errcode = 'P0002';
   end if;
 
-  update public.ai_providers
+  update public.ai_providers as ap
      set status = p_status,
          updated_at = pg_catalog.now()
-   where id = p_provider_id
-   returning ai_providers.updated_at into v_updated_at;
+   where ap.id = p_provider_id
+   returning ap.updated_at into v_updated_at;
 
   insert into public.ai_provider_audit_logs (
     provider_id,
