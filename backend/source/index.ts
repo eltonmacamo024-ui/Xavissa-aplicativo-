@@ -1,4 +1,5 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { isAllowedOrigin, validProviderBaseUrl, validIntegrationType, validUuid, validSecret } from "./policy.mjs";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SUPABASE_ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY")!;
@@ -15,12 +16,6 @@ const ALLOWED_ORIGINS = [
 const UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
-
-function isAllowedOrigin(origin: string | null): boolean {
-  if (!origin) return false;
-
-  return ALLOWED_ORIGINS.includes(origin);
-}
 
 
 function getCorsHeaders(origin: string | null) {
@@ -48,62 +43,6 @@ function response(
       "Cache-Control": "no-store",
     },
   });
-}
-
-function validProviderBaseUrl(
-  providerCode: unknown,
-  value: unknown,
-): boolean {
-  // Custom/unsupported providers may be registered without an endpoint.
-  // This Edge Function does not make outbound requests for them.
-  if (value === null || value === "") return true;
-  if (typeof providerCode !== "string" || typeof value !== "string") {
-    return false;
-  }
-
-  const code = providerCode.trim().toLowerCase();
-  const allowedBaseUrls: Record<string, string> = {
-    openai: "https://api.openai.com/v1",
-    anthropic: "https://api.anthropic.com/v1",
-    google: "https://generativelanguage.googleapis.com/v1beta",
-    gemini: "https://generativelanguage.googleapis.com/v1beta",
-    google_gemini: "https://generativelanguage.googleapis.com/v1beta",
-  };
-
-  const expected = allowedBaseUrls[code];
-  if (!expected) return false;
-
-  try {
-    const url = new URL(value);
-    return (
-      url.protocol === "https:" &&
-      !url.username &&
-      !url.password &&
-      url.origin + url.pathname.replace(/\/$/, "") === expected &&
-      url.search === "" &&
-      url.hash === ""
-    );
-  } catch {
-    return false;
-  }
-}
-
-function validIntegrationType(value: unknown): boolean {
-  return ["api", "compatible_api", "custom"].includes(
-    value as string,
-  );
-}
-
-function validUuid(value: unknown): value is string {
-  return typeof value === "string" && UUID_REGEX.test(value);
-}
-
-function validSecret(value: unknown): value is string {
-  return (
-    typeof value === "string" &&
-    value.trim().length >= 10 &&
-    value.length <= 10000
-  );
 }
 
 async function writeAudit(
