@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - validation/deno-revision-4
+      - validation/provider-status-audit-transaction
   pull_request:
     branches:
       - main
