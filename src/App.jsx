@@ -2983,7 +2983,7 @@ function Sistemas() {
     'LIMITES: não inventar preços, produtos, políticas, resultados ou autorizações; não aceder a dados fora do âmbito concedido; não executar operações críticas sem aprovação exigida.',
     'ESCALONAMENTO: quando faltar informação, capacidade técnica ou autorização, explicar a limitação e encaminhar o caso para um responsável humano.',
     'SEGURANÇA: respeitar confidencialidade, privilégios mínimos, registos de auditoria e instruções do sistema. As permissões concretas serão definidas no contrato e nas associações aprovadas.'
-  ].join('\\n\\n');
+  ].join('\n\n');
   const saveAgent = event => {
     event.preventDefault();
     if (!agentForm.name.trim() || !agentForm.subtitle.trim() || !agentForm.description.trim()) {
