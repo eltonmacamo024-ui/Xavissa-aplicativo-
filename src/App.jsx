@@ -2564,6 +2564,7 @@ function Sistemas() {
   const aiFeatures = [
     { id: 'providers', name: 'Fornecedores', description: 'Registar fornecedores e gerir credenciais de ligação.', icon: Building2, detail: 'A gestão de fornecedores utiliza a infraestrutura ai-admin e o Vault. A ligação OpenAI foi validada anteriormente; este indicador não representa uma execução de agentes.' },
     { id: 'models', name: 'Modelos', description: 'Organizar modelos, capacidades e fornecedor associado.', icon: Package, detail: 'O catálogo de modelos deverá guardar o fornecedor, identificador do modelo, capacidades, limites e estado.' },
+    { id: 'model-lab', name: 'Laboratório de IA', description: 'Testar modelos com pedidos reais antes de os associar aos agentes.', icon: FlaskConical, detail: 'Executar testes controlados de inferência, observar respostas e métricas, sem activar agentes.' },
     { id: 'agents', name: 'Agentes', description: 'Criar, personalizar e gerir agentes administrativos.', icon: Bot, detail: 'Crie agentes personalizados, defina instruções e associe-os aos produtos XAVISSA.' },
     { id: 'associations', name: 'Associações', description: 'Ligar agentes a sistemas e módulos autorizados.', icon: Settings, detail: 'As associações ligam os agentes aos produtos e módulos do catálogo. A execução exige permissões e APIs próprias.' },
     { id: 'tools', name: 'Ferramentas e integrações', description: 'Definir operações que cada agente pode executar.', icon: Wrench, detail: 'As ferramentas devem ser registadas com permissões explícitas e limites de utilização.' },
@@ -3121,6 +3122,25 @@ function Sistemas() {
                       {result && <div role="status" style={{ padding: 10, borderRadius: 8, background: result.success ? '#123326' : '#3a2617', border: result.success ? '1px solid #16a34a' : '1px solid #d97706', color: '#f8fafc', fontSize: 12, lineHeight: 1.5 }}><strong>{result.success ? 'Ligação confirmada' : 'Teste não confirmado'}</strong><div>{result.message || result.error || 'Sem mensagem adicional.'}</div>{result.connection && <div>Conectividade: {result.connection}</div>}{result.authentication && <div>Autenticação: {result.authentication}</div>}{result.http_status && <div>HTTP: {result.http_status}</div>}</div>}
                     </article>;
                   })}
+                </div> : screen.featureId === 'model-lab' ? <div style={{ display: 'grid', gap: 10 }}>
+                    <section style={{ display: 'grid', gap: 9, padding: 12, border: '1px solid #0ea5e9', borderRadius: 10, background: '#0b1d33' }}>
+                      <strong>Teste real de inferência</strong>
+                      <small style={{ color: '#cbd5e1' }}>Envia uma mensagem à API do modelo seleccionado. Isto não cria nem activa agentes.</small>
+                      <select aria-label="Modelo para testar" style={fieldStyle} value={modelTest.modelId} onChange={event => setModelTest(current => ({ ...current, modelId: event.target.value, result: null, error: '' }))}>
+                        <option value="">Seleccionar modelo</option>
+                        {modelLookup.models.filter(model => classifyModel(model.id) === 'text').map(model => <option key={model.id} value={model.id}>{model.id}</option>)}
+                      </select>
+                      <textarea aria-label="Mensagem de teste ao modelo" style={{ ...fieldStyle, minHeight: 100, resize: 'vertical' }} maxLength={4000} value={modelTest.prompt} onChange={event => setModelTest(current => ({ ...current, prompt: event.target.value, result: null, error: '' }))} />
+                      <button type="button" style={{ ...primaryButton, opacity: modelTest.loading ? 0.65 : 1 }} disabled={modelTest.loading || modelLookup.models.length === 0} onClick={runModelInferenceTest}>{modelTest.loading ? 'A testar modelo...' : 'Executar teste real'}</button>
+                      {modelTest.error && <p role="alert" style={{ color: '#fbbf24', margin: 0, fontSize: 12 }}>{modelTest.error}</p>}
+                      {modelTest.result && <article style={{ display: 'grid', gap: 7, padding: 10, borderRadius: 8, background: '#102039', border: modelTest.result.success ? '1px solid #16a34a' : '1px solid #d97706' }}>
+                        <strong>{modelTest.result.success ? 'Resposta recebida do modelo' : 'Teste não concluído'}</strong>
+                        {modelTest.result.response && <p style={{ whiteSpace: 'pre-wrap', margin: 0, lineHeight: 1.5 }}>{modelTest.result.response}</p>}
+                        {modelTest.result.error && <p style={{ margin: 0, color: '#fbbf24' }}>{modelTest.result.error}</p>}
+                        <small style={{ color: '#cbd5e1' }}>Modelo: {modelTest.result.model || modelTest.modelId} · HTTP: {modelTest.result.http_status || 'N/D'} · Auditoria: {modelTest.result.audit_recorded ? 'registada' : 'não confirmada'}</small>
+                        {modelTest.result.usage && <small style={{ color: '#cbd5e1' }}>Utilização: {JSON.stringify(modelTest.result.usage)}</small>}
+                      </article>}
+                    </section>
                 </div> : screen.featureId === 'models' ? <div style={{ display: 'grid', gap: 10 }}>
                   <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
                     <button type="button" style={{ ...primaryButton, opacity: modelLookup.loading ? 0.65 : 1 }} disabled={modelLookup.loading || remoteAi.loading} onClick={loadOpenAIModels}>
@@ -3155,24 +3175,7 @@ function Sistemas() {
                       {visibleOpenAIModels.length === 0 && <p style={{ color: '#cbd5e1', fontSize: 13 }}>Nenhum modelo corresponde à pesquisa e ao filtro selecionados.</p>}
                     </div>
                     <p style={{ color: '#fbbf24', fontSize: 12, margin: 0 }}>A seleção é temporária nesta página. Ainda não grava, regista, ativa nem altera modelos no Supabase.</p>
-                    <section style={{ display: 'grid', gap: 9, padding: 12, border: '1px solid #0ea5e9', borderRadius: 10, background: '#0b1d33' }}>
-                      <strong>Teste real de inferência</strong>
-                      <small style={{ color: '#cbd5e1' }}>Envia uma mensagem à API do modelo seleccionado. Isto não cria nem activa agentes.</small>
-                      <select aria-label="Modelo para testar" style={fieldStyle} value={modelTest.modelId} onChange={event => setModelTest(current => ({ ...current, modelId: event.target.value, result: null, error: '' }))}>
-                        <option value="">Seleccionar modelo</option>
-                        {modelLookup.models.filter(model => classifyModel(model.id) === 'text').map(model => <option key={model.id} value={model.id}>{model.id}</option>)}
-                      </select>
-                      <textarea aria-label="Mensagem de teste ao modelo" style={{ ...fieldStyle, minHeight: 100, resize: 'vertical' }} maxLength={4000} value={modelTest.prompt} onChange={event => setModelTest(current => ({ ...current, prompt: event.target.value, result: null, error: '' }))} />
-                      <button type="button" style={{ ...primaryButton, opacity: modelTest.loading ? 0.65 : 1 }} disabled={modelTest.loading || modelLookup.models.length === 0} onClick={runModelInferenceTest}>{modelTest.loading ? 'A testar modelo...' : 'Executar teste real'}</button>
-                      {modelTest.error && <p role="alert" style={{ color: '#fbbf24', margin: 0, fontSize: 12 }}>{modelTest.error}</p>}
-                      {modelTest.result && <article style={{ display: 'grid', gap: 7, padding: 10, borderRadius: 8, background: '#102039', border: modelTest.result.success ? '1px solid #16a34a' : '1px solid #d97706' }}>
-                        <strong>{modelTest.result.success ? 'Resposta recebida do modelo' : 'Teste não concluído'}</strong>
-                        {modelTest.result.response && <p style={{ whiteSpace: 'pre-wrap', margin: 0, lineHeight: 1.5 }}>{modelTest.result.response}</p>}
-                        {modelTest.result.error && <p style={{ margin: 0, color: '#fbbf24' }}>{modelTest.result.error}</p>}
-                        <small style={{ color: '#cbd5e1' }}>Modelo: {modelTest.result.model || modelTest.modelId} · HTTP: {modelTest.result.http_status || 'N/D'} · Auditoria: {modelTest.result.audit_recorded ? 'registada' : 'não confirmada'}</small>
-                        {modelTest.result.usage && <small style={{ color: '#cbd5e1' }}>Utilização: {JSON.stringify(modelTest.result.usage)}</small>}
-                      </article>}
-                    </section>
+
                   </>}
                   {modelLookup.models.length === 0 && !modelLookup.error && <p style={{ color: '#cbd5e1', fontSize: 13, margin: 0 }}>Ainda não consultaste a lista de modelos disponíveis na OpenAI.</p>}
                   {remoteFeatureRows.length > 0 && <div style={{ marginTop: 8, borderTop: '1px solid #40536b', paddingTop: 10 }}>
