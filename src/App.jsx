@@ -2549,19 +2549,9 @@ function AdministracaoPrincipal() {
 }
 /* CENTRO ADMINISTRATIVO DE SISTEMAS */
 function Sistemas() {
-  const defaultAgents = [
-    { id: 'vendedor', name: 'Vendedor IA', subtitle: 'Catálogo e vendas', description: 'Atende potenciais clientes e apresenta os sistemas XAVISSA.', instructions: 'Representa comercialmente os produtos XAVISSA com rigor e transparência.', model: '', products: [], active: false, system: true },
-    { id: 'promotor', name: 'Promotor IA', subtitle: 'Marketing e campanhas', description: 'Planeia campanhas e prepara conteúdos promocionais.', instructions: 'Cria comunicação comercial clara, adequada ao público e aos canais selecionados.', model: '', products: [], active: false, system: true },
-    { id: 'imagens', name: 'Gerador de Imagens', subtitle: 'Conteúdos visuais', description: 'Prepara imagens institucionais, publicitárias e banners.', instructions: 'Cria briefings visuais alinhados com a identidade XAVISSA.', model: '', products: [], active: false, system: true },
-    { id: 'assistente', name: 'Assistente IA', subtitle: 'Gestão e operações', description: 'Apoia a administração com análises, relatórios e acompanhamento operacional.', instructions: 'Apoia a gestão com análises fundamentadas e respeita as permissões de acesso.', model: '', products: [], active: false, system: true }
-  ];
-  const products = [
-    { id: 'xavissa-erp', name: 'XAVISSA ERP', description: 'Gestão integrada de operações empresariais.' },
-    { id: 'xavissa-pos', name: 'XAVISSA POS', description: 'Ponto de venda e gestão comercial.' },
-    { id: 'xavissa-stock', name: 'XAVISSA Stock', description: 'Controlo de inventário e armazém.' },
-    { id: 'xavissa-rh', name: 'XAVISSA RH', description: 'Gestão de recursos humanos.' },
-    { id: 'xavissa-crm', name: 'XAVISSA CRM', description: 'Gestão de clientes e relacionamento comercial.' }
-  ];
+  // Os agentes e produtos demonstrativos foram retirados. Os catálogos oficiais
+  // serão alimentados apenas por registos remotos validados.
+  const products = [];
   const aiFeatures = [
     { id: 'providers', name: 'Fornecedores', description: 'Registar fornecedores e gerir credenciais de ligação.', icon: Building2, detail: 'A gestão de fornecedores utiliza a infraestrutura ai-admin e o Vault. A ligação OpenAI foi validada anteriormente; este indicador não representa uma execução de agentes.' },
     { id: 'models', name: 'Modelos', description: 'Organizar modelos, capacidades e fornecedor associado.', icon: Package, detail: 'O catálogo de modelos deverá guardar o fornecedor, identificador do modelo, capacidades, limites e estado.' },
@@ -2583,14 +2573,7 @@ function Sistemas() {
     { id: 'services', name: 'Estado dos serviços', description: 'Acompanhar disponibilidade técnica dos sistemas.', icon: Activity, detail: 'Estado, incidentes e disponibilidade dos serviços. Não substitui a monitorização específica dos fornecedores de IA.' }
   ];
 
-  const [agents, setAgents] = useState(() => {
-    try {
-      const saved = typeof window !== 'undefined' ? window.localStorage.getItem('xavissa_admin_ai_agents_draft') : null;
-      if (!saved) return defaultAgents;
-      const parsed = JSON.parse(saved);
-      return Array.isArray(parsed) ? [...defaultAgents.map(base => parsed.find(a => a.id === base.id) || base), ...parsed.filter(a => !defaultAgents.some(base => base.id === a.id))] : defaultAgents;
-    } catch { return defaultAgents; }
-  });
+  const [agents, setAgents] = useState([]);
   // Leitura da infraestrutura administrativa da IA. Nenhuma operação de escrita é executada aqui.
   const [remoteAi, setRemoteAi] = useState({ loading: true, error: '', data: {}, diagnostics: null });
   const [providerTest, setProviderTest] = useState({ loadingId: null, results: {} });
@@ -2967,10 +2950,7 @@ function Sistemas() {
   const back = () => { setScreenStack(stack => stack.length > 1 ? stack.slice(0, -1) : stack); setAgentFormOpen(false); };
   const persistAgents = next => {
     setAgents(next);
-    try {
-      if (typeof window !== 'undefined') window.localStorage.setItem('xavissa_admin_ai_agents_draft', JSON.stringify(next));
-      setNotice('Rascunho guardado neste navegador. Ainda não foi sincronizado com o Supabase.');
-    } catch { setNotice('Não foi possível guardar o rascunho neste navegador.'); }
+    setNotice('Rascunho local guardado. Ainda não é um agente oficial nem foi sincronizado com o Supabase.');
   };
   const openNewAgent = () => {
     setEditingAgentId(null);
@@ -3033,15 +3013,15 @@ function Sistemas() {
             </div>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 10 }}>
               {[
-                { label: 'Agentes registados', value: agents.length, note: `${customAgentCount} personalizados`, color: '#22c55e', target: { type: 'ai', focus: 'agents' } },
-                { label: 'Agentes ativos', value: activeAgentCount, note: 'Estado guardado localmente', color: '#22c55e', target: { type: 'ai', focus: 'agents' } },
-                { label: 'Produtos no catálogo', value: products.length, note: 'Catálogo demonstrativo', color: '#f59e0b', target: { type: 'systems', focus: 'catalog' } },
-                { label: 'Associações agente-produto', value: associationCount, note: 'Seleções locais', color: '#f59e0b', target: { type: 'ai', focus: 'associations' } }
+                { label: 'Agentes oficiais', value: '—', note: 'Cadastro oficial em preparação', color: '#22c55e', target: { type: 'ai', focus: 'agents' } },
+                { label: 'Produtos oficiais', value: '—', note: 'Catálogo oficial em preparação', color: '#f59e0b', target: { type: 'systems', focus: 'catalog' } },
+                { label: 'Modelos de IA', value: '—', note: 'Consultar catálogos dos fornecedores', color: '#22c55e', target: { type: 'ai', focus: 'models' } },
+                { label: 'Associações oficiais', value: '—', note: 'Aguardam registos oficiais', color: '#f59e0b', target: { type: 'ai', focus: 'associations' } }
               ].map(metric => <button key={metric.label} type="button" onClick={() => go(metric.target)} style={{ border: `1px solid ${metric.color}`, borderRadius: 12, background: 'linear-gradient(145deg, #14263d, #0e1d31)', padding: '12px 11px', minWidth: 0, color: '#fff', textAlign: 'left', cursor: 'pointer', boxSizing: 'border-box' }}>
                 <span style={{ color: '#cbd5e1', fontSize: 12, lineHeight: 1.35, display: 'block' }}>{metric.label}</span><strong style={{ display: 'block', fontSize: 'clamp(23px, 5vw, 29px)', lineHeight: 1.1, margin: '7px 0', color: metric.color }}>{metric.value}</strong><small style={{ color: '#cbd5e1' }}>{metric.note}</small>
               </button>)}
             </div>
-            <p style={{ color: '#9aacc0', fontSize: 11, lineHeight: 1.5, margin: '12px 0 0' }}>Os indicadores refletem os rascunhos e o catálogo de demonstração desta versão. Não representam dados sincronizados do servidor.</p>
+            <p style={{ color: '#9aacc0', fontSize: 11, lineHeight: 1.5, margin: '12px 0 0' }}>Os indicadores oficiais só serão preenchidos a partir de registos remotos validados. Não são contabilizados exemplos nem rascunhos locais.</p>
           </section>
 
           <button type="button" onClick={() => go({ type: 'ai' })} style={{ ...cardBase, border: greenBorder, textAlign: 'left', cursor: 'pointer', padding: 20 }}>
@@ -3249,13 +3229,13 @@ function Sistemas() {
             </>}
           </div>}
           {screen.type === 'aiFeature' && screen.featureId === 'agents' ? <>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap', margin: '18px 0 12px' }}><h3 style={{ margin: 0 }}>Agentes administrativos ({agents.length})</h3><button type="button" style={primaryButton} onClick={openNewAgent}>+ Criar agente</button></div>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: 10 }}>
-              {agents.map(agent => <button type="button" key={agent.id} onClick={() => go({ type: 'agent', agentId: agent.id })} style={{ ...cardBase, border: greenBorder, textAlign: 'left', cursor: 'pointer' }}><strong>{agent.name}</strong><small style={{ color: '#cbd5e1' }}>{agent.subtitle}</small><small style={{ color: '#86efac' }}>Abrir configuração</small></button>)}
-            </div>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap', margin: '18px 0 12px' }}><h3 style={{ margin: 0 }}>Agentes oficiais</h3><button type="button" style={primaryButton} onClick={openNewAgent}>+ Iniciar cadastro</button></div>
+            {agents.length ? <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: 10 }}>
+              {agents.map(agent => <button type="button" key={agent.id} onClick={() => go({ type: 'agent', agentId: agent.id })} style={{ ...cardBase, border: greenBorder, textAlign: 'left', cursor: 'pointer' }}><strong>{agent.name}</strong><small style={{ color: '#cbd5e1' }}>{agent.subtitle}</small><small style={{ color: '#86efac' }}>Rascunho local, não aprovado</small></button>)}
+            </div> : <div style={{ padding: 14, border: '1px dashed #64748b', borderRadius: 10, color: '#cbd5e1' }}>Ainda não existem agentes oficiais registados. Os agentes demonstrativos foram retirados. O cadastro oficial será disponibilizado após a implementação do processo de validação e aprovação.</div>}
           </> : null}
-          {screen.type === 'aiFeature' && screen.featureId === 'associations' ? <div style={{ display: 'grid', gap: 9, marginTop: 15 }}>{agents.map(agent => <div key={agent.id} style={{ padding: 12, border: '1px solid #475569', borderRadius: 9 }}><strong>{agent.name}</strong><p style={{ margin: '5px 0', color: '#cbd5e1', fontSize: 13 }}>{(agent.products || []).length} produto(s) associado(s)</p><button type="button" style={lightButton} onClick={() => go({ type: 'agent', agentId: agent.id })}>Gerir associações</button></div>)}</div> : null}
-          {screen.type === 'systemFeature' && screen.featureId === 'catalog' ? <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 10, marginTop: 15 }}>{products.map(product => <article key={product.id} style={{ padding: 14, border: orangeBorder, borderRadius: 10, background: '#102039' }}><strong>{product.name}</strong><p style={{ color: '#cbd5e1', fontSize: 13 }}>{product.description}</p><small style={{ color: '#fbbf24' }}>Registo demonstrativo, não sincronizado</small></article>)}</div> : null}
+          {screen.type === 'aiFeature' && screen.featureId === 'associations' ? <div style={{ marginTop: 15, padding: 14, border: '1px dashed #64748b', borderRadius: 10, color: '#cbd5e1' }}>Ainda não existem associações oficiais. As associações só poderão ser criadas entre agentes aprovados e produtos ou módulos registados no catálogo oficial.</div> : null}
+          {screen.type === 'systemFeature' && screen.featureId === 'catalog' ? <div style={{ marginTop: 15, padding: 14, border: '1px dashed #64748b', borderRadius: 10, color: '#cbd5e1' }}>O catálogo está sem produtos demonstrativos. Os produtos oficiais serão apresentados apenas quando forem registados e validados na fonte administrativa.</div> : null}
           {screen.type === 'systemFeature' && screen.featureId === 'modules' ? <div style={{ marginTop: 15, padding: 14, border: '1px dashed #f59e0b', borderRadius: 10, color: '#cbd5e1' }}>Os módulos serão registados por produto e disponibilizados às empresas a partir do catálogo central. A tabela e as políticas Supabase ainda precisam de ser confirmadas.</div> : null}
           {screen.type === 'systemFeature' && screen.featureId === 'companies' ? <div style={{ marginTop: 15, padding: 14, border: '1px dashed #f59e0b', borderRadius: 10, color: '#cbd5e1' }}>Esta área irá gerir a atribuição de produtos e módulos às empresas clientes, incluindo plano, estado e histórico de acesso.</div> : null}
           {screen.type === 'systemFeature' && ['versions', 'services'].includes(screen.featureId) ? <div style={{ marginTop: 15, padding: 14, border: '1px dashed #f59e0b', borderRadius: 10, color: '#cbd5e1' }}>Painel de trabalho preparado. Os dados de versões e disponibilidade serão ligados às tabelas e serviços reais na próxima fase.</div> : null}
