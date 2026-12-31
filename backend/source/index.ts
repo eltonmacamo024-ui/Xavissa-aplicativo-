@@ -1176,7 +1176,7 @@ if (error) throw error;
         await adminClient
           .from("ai_provider_credentials")
           .select("id")
-          .eq("provider_id", provider_id)
+          .eq("provider_id", providerId)
           .maybeSingle();
 
       if (existingError) {
@@ -1421,6 +1421,7 @@ if (error) throw error;
         );
       }
 
+      const providerId = provider_id as string;
       const { data, error } = await adminClient
         .from("ai_provider_credentials")
         .select(
