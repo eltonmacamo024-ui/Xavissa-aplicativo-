@@ -2783,18 +2783,23 @@ function Sistemas() {
     } finally { setModelTest(current => ({ ...current, loading: false })); }
   };
 
-  // Classificação preliminar baseada apenas no identificador devolvido pela API.
-  // Não representa confirmação oficial das capacidades de cada modelo.
+  // Classificação indicativa: usa primeiro as capacidades declaradas pelo fornecedor
+  // e recorre ao identificador apenas quando a API não fornece métodos reconhecidos.
   const classifyModel = (modelId, model = null) => {
     const id = String(modelId || '').toLowerCase();
-    const methods = Array.isArray(model?.supported_generation_methods) ? model.supported_generation_methods.map(method => String(method).toLowerCase()) : [];
-    if (methods.some(method => /generatecontent|generate_content|chat|completion/.test(method))) return 'text';
-    if (methods.some(method => /embed/.test(method))) return 'embeddings';
-    if (/embedding|embed/.test(id)) return 'embeddings';
+    const methods = Array.isArray(model?.supported_generation_methods)
+      ? model.supported_generation_methods.map(method => String(method).toLowerCase().replace(/[\\s_-]/g, ''))
+      : [];
+
+    // Capacidades específicas têm prioridade sobre métodos genéricos de geração.
+    if (methods.some(method => /embed(content|contents)?|batchembedcontents/.test(method)) || /embedding|embed/.test(id)) return 'embeddings';
+    if (methods.some(method => /generateimages?|imagen|texttoimage/.test(method)) || /image|dall-e|gpt-image|imagen/.test(id)) return 'image';
+    if (methods.some(method => /generatevideos?|texttovideo/.test(method)) || /video|sora|veo/.test(id)) return 'video';
+    if (methods.some(method => /transcribe|speech|texttospeech|synthesize|realtime/.test(method)) || /transcribe|tts|audio|voice|whisper|realtime/.test(id)) return 'audio';
     if (/moderation|omni-moderation/.test(id)) return 'moderation';
-    if (/transcribe|tts|audio|voice|whisper|realtime/.test(id)) return 'audio';
-    if (/image|dall-e|gpt-image/.test(id)) return 'image';
-    if (/video|sora/.test(id)) return 'video';
+
+    // Métodos de resposta conversacional e de geração de conteúdo são classificados como texto.
+    if (methods.some(method => /generatecontent|generateanswer|generatechat|chatcompletion|completion|responses?/.test(method))) return 'text';
     if (/gpt|chat|o1|o3|o4|codex|gemini|claude|llama|mistral|command/.test(id)) return 'text';
     return 'other';
   };
@@ -3136,7 +3141,7 @@ function Sistemas() {
                         <label style={{ display: 'grid', gap: 5, minWidth: 0, color: '#cbd5e1', fontSize: 12 }}>Fornecedor
                           <select aria-label="Fornecedor para testar" style={{ ...fieldStyle, minWidth: 0, maxWidth: '100%' }} value={modelTest.providerId} onChange={event => setModelTest(current => ({ ...current, providerId: event.target.value, modelId: '', result: null, error: '' }))}>
                             <option value="">Seleccionar fornecedor</option>
-                            {(remoteAi.data?.providers || []).filter(provider => (modelLookups[provider.id]?.models || []).some(model => classifyModel(model.id) === 'text')).map(provider => <option key={provider.id} value={provider.id}>{provider.provider_name || provider.provider_code}</option>)}
+                            {(remoteAi.data?.providers || []).filter(provider => (modelLookups[provider.id]?.models || []).some(model => classifyModel(model.id, model) === 'text')).map(provider => <option key={provider.id} value={provider.id}>{provider.provider_name || provider.provider_code}</option>)}
                           </select>
                         </label>
                         <label style={{ display: 'grid', gap: 5, minWidth: 0, color: '#cbd5e1', fontSize: 12 }}>Modelo de texto disponível no catálogo
