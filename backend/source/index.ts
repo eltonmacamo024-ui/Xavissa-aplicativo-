@@ -370,13 +370,13 @@ async function listAvailableModels(
   try {
     const paginated = await fetchAllModelPages({
       providerCode: adapter.code, modelsUrl: adapter.modelsUrl, maxPages: 10, maxItems: 10000,
-      fetchPage: async (pageUrl) => {
+      fetchPage: async (pageUrl: string) => {
         const apiResponse = await fetch(pageUrl, { method: "GET", headers: { ...adapter.authHeaders(apiKey), Accept: "application/json" }, signal: controller.signal, redirect: "error" });
         if (!apiResponse.ok) { const status = apiResponse.status; await apiResponse.body?.cancel(); return { ok: false, status, payload: null }; }
         return { ok: true, status: apiResponse.status, payload: await apiResponse.json() };
       },
     });
-    if (paginated.error) {
+    if ("error" in paginated) {
       const status = paginated.status;
       const message = status === 401 ? adapter.label + " rejeitou a credencial." : status === 403 ? adapter.label + " recusou o acesso a esta operação." : status === 429 ? adapter.label + " aplicou um limite de pedidos ou quota." : adapter.label + " devolveu um erro HTTP " + status + ".";
       return response({ success: false, error: message, http_status: status, pages_fetched: paginated.pagesFetched }, status === 429 ? 429 : 502, origin);
