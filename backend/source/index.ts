@@ -1105,19 +1105,6 @@ if (error) throw error;
         if (action === "set_provider_status") {
       const { provider_id, status } = body;
 
-      if (status === "active") {
-        return response(
-          {
-            success: false,
-            error:
-              "A activação directa está bloqueada. É necessária uma aprovação humana válida.",
-            code: "HUMAN_APPROVAL_REQUIRED",
-          },
-          403,
-          origin,
-        );
-      }
-
       const allowedProviderStatuses: string[] = [
         "active",
         "inactive",
