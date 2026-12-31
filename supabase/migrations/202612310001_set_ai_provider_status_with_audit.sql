@@ -22,10 +22,15 @@ begin
     raise exception 'Invalid provider status' using errcode = '22023';
   end if;
 
+  if auth.uid() is null or auth.uid() <> p_actor_user_id then
+    raise exception 'Authenticated actor does not match request identity'
+      using errcode = '42501';
+  end if;
+
   if not exists (
     select 1
     from public.platform_administrators pa
-    where pa.user_id = p_actor_user_id
+    where pa.user_id = auth.uid()
       and pa.status = 'active'
   ) then
     raise exception 'Primary administrator authorization required'
@@ -49,17 +54,9 @@ begin
    returning ap.updated_at into v_updated_at;
 
   insert into public.ai_provider_audit_logs (
-    provider_id,
-    user_id,
-    action,
-    entity_type,
-    old_data,
-    new_data
+    provider_id, user_id, action, entity_type, old_data, new_data
   ) values (
-    p_provider_id,
-    p_actor_user_id,
-    'provider_status_changed',
-    'ai_provider',
+    p_provider_id, auth.uid(), 'provider_status_changed', 'ai_provider',
     pg_catalog.jsonb_build_object('status', v_old_status),
     pg_catalog.jsonb_build_object('status', p_status)
   );
@@ -69,6 +66,6 @@ end;
 $function$;
 
 revoke all on function public.set_ai_provider_status_with_audit(uuid, text, uuid)
-  from public, anon, authenticated;
+  from public, anon, service_role;
 grant execute on function public.set_ai_provider_status_with_audit(uuid, text, uuid)
-  to service_role;
+  to authenticated;
