@@ -12,10 +12,7 @@ export function isAllowedOrigin(origin) {
 }
 
 export function validProviderBaseUrl(providerCode, value) {
-  // Custom/unsupported providers may be registered without an endpoint.
-  // This Edge Function does not make outbound requests for them.
-  if (value === null || value === "") return true;
-  if (typeof providerCode !== "string" || typeof value !== "string") return false;
+  if (typeof providerCode !== "string") return false;
   const code = providerCode.trim().toLowerCase();
   const allowedBaseUrls = {
     openai: "https://api.openai.com/v1",
@@ -25,7 +22,11 @@ export function validProviderBaseUrl(providerCode, value) {
     google_gemini: "https://generativelanguage.googleapis.com/v1beta",
   };
   const expected = allowedBaseUrls[code];
-  if (!expected) return false;
+
+  // Only unsupported/custom providers may be registered without an endpoint.
+  // Supported adapters must always use their exact canonical endpoint.
+  if (value === null || value === "") return expected === undefined;
+  if (typeof value !== "string" || !expected) return false;
   try {
     const url = new URL(value);
     return url.protocol === "https:" &&
