@@ -1,0 +1,26 @@
+XAVISSA AI — REVISÃO FINAL DA REVISÃO 4
+
+Âmbito
+Revisão estática do backend ai-admin- e do componente frontend de gestão de fornecedores. Não houve ligação de teste à produção, publicação, alteração de base de dados, Vault, RLS, permissões, GitHub ou Vercel.
+
+Resultados
+1. Backend: a única diferença em relação à Revisão 3 é a validação explícita typeof status === "string" antes de allowedProviderStatuses.includes(status). O erro TS2345 identificado anteriormente deixa de ocorrer.
+2. Frontend: compilação sintática JSX/TypeScript executada com tsc --noEmit --noResolve --skipLibCheck --target ES2022 --module ESNext --jsx react --allowJs --checkJs false; não foram apresentados erros.
+3. Fornecedores: o formulário define endpoints fixos para OpenAI, Anthropic e Google Gemini e apresenta o campo endpoint como readOnly. O backend mantém allowlist dos endpoints canónicos.
+4. Autorização: o código continua a exigir sessão válida e RPC is_primary_admin antes das operações administrativas.
+5. Ativação: set_provider_status continua a rejeitar status active com HUMAN_APPROVAL_REQUIRED. O frontend não chama set_provider_status.
+6. Credenciais: a leitura usa metadados de ai_provider_credentials e o Vault; este pacote não contém valores secretos.
+7. CORS: permanece allowlist explícita, sem wildcard.
+
+Limitações e pontos pendentes
+A. Deno não está instalado neste ambiente. A verificação TypeScript da Edge Function em Node genérico não valida o runtime Deno nem resolve o import npm:@supabase/supabase-js@2. É necessário executar deno check/test no ambiente Deno/Supabase antes de publicar.
+B. Não existem credenciais Anthropic ou Google Gemini, portanto não foram feitos testes reais de autenticação, listagem de modelos ou chamadas desses fornecedores.
+C. O campo integration_type continua a permitir api, compatible_api e custom. Isso é apenas metadado/configuração; não adiciona um adaptador de fornecedor. Recomenda-se clarificar a interface para evitar a interpretação de que custom ativa compatibilidade automática.
+D. O ZIP original da Revisão 4 continha apenas backend e README, embora o README referisse o frontend como ficheiro separado. Este pacote completo inclui ambos os ficheiros.
+E. A opção de ativar fornecedores permanece bloqueada. Não deve ser contornada por alteração manual. A ativação futura exige fluxo de aprovação humana validado de ponta a ponta.
+
+Conclusão
+A revisão estática não identificou regressão óbvia nos controlos examinados e confirmou a correção da validação de status e a compatibilidade estrutural frontend/backend já analisada. A Revisão 4 pode seguir para validação técnica num ambiente Deno controlado, mas ainda NÃO está aprovada para publicação em produção.
+
+Estado de produção
+A Edge Function publicada permanece na versão conhecida 37; Verify JWT continua ligado segundo o estado previamente verificado. Nenhuma alteração de produção foi efetuada nesta revisão.
