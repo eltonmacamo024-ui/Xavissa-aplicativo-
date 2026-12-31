@@ -171,6 +171,48 @@ async function getProviderCredential(
   return { apiKey };
 }
 
+async function testModelInference(
+  adminClient: ReturnType<typeof createClient<any>>,
+  providerId: string,
+  userId: string,
+  modelId: unknown,
+  prompt: unknown,
+  origin: string | null,
+) {
+  if (typeof modelId !== "string" || !/^[a-zA-Z0-9._:-]{1,160}$/.test(modelId)) return response({ error: "Identificador de modelo inválido." }, 400, origin);
+  if (typeof prompt !== "string" || !prompt.trim() || prompt.length > 4000) return response({ error: "A mensagem de teste deve conter entre 1 e 4.000 caracteres." }, 400, origin);
+  const { data: provider, error: providerError } = await adminClient.from("ai_providers").select("id, provider_code, api_base_url").eq("id", providerId).single();
+  if (providerError || !provider) return response({ error: "Fornecedor não encontrado." }, 404, origin);
+  const adapter = getProviderAdapter(provider.provider_code);
+  if (!adapter || adapter.code !== "openai") return response({ error: "O teste de inferência está disponível nesta fase apenas para OpenAI." }, 400, origin);
+  if (provider.api_base_url !== adapter.canonicalBaseUrl) return response({ error: "O endereço API configurado não corresponde ao endpoint autorizado." }, 400, origin);
+  const credentialResult = await getProviderCredential(adminClient, providerId, origin, "connection");
+  if (credentialResult.errorResponse) return credentialResult.errorResponse;
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 45000);
+  let result: Record<string, unknown>;
+  try {
+    const apiResponse = await fetch("https://api.openai.com/v1/responses", {
+      method: "POST",
+      headers: { ...adapter.authHeaders(credentialResult.apiKey!), "Content-Type": "application/json", Accept: "application/json" },
+      body: JSON.stringify({ model: modelId, input: prompt.trim(), max_output_tokens: 600 }),
+      signal: controller.signal,
+      redirect: "error",
+    });
+    const payload = await apiResponse.json().catch(() => ({}));
+    if (!apiResponse.ok) {
+      result = { success: false, http_status: apiResponse.status, error: typeof payload?.error?.message === "string" ? payload.error.message.slice(0, 500) : "O fornecedor recusou o pedido.", model: modelId };
+    } else {
+      const outputText = typeof payload.output_text === "string" ? payload.output_text : (Array.isArray(payload.output) ? payload.output.flatMap((item: any) => Array.isArray(item?.content) ? item.content : []).filter((item: any) => item?.type === "output_text").map((item: any) => item.text || "").join("\n") : "");
+      result = { success: true, model: payload.model || modelId, response: outputText, usage: payload.usage || null, http_status: apiResponse.status, response_id: payload.id || null };
+    }
+  } catch (error) {
+    result = { success: false, model: modelId, error: error instanceof Error && error.name === "AbortError" ? "O teste excedeu o limite de 45 segundos." : "Não foi possível concluir a chamada ao modelo." };
+  } finally { clearTimeout(timeout); }
+  const auditResult = await writeAudit(adminClient, { provider_id: providerId, user_id: userId, action: "model_inference_tested", entity_type: "ai_model", new_data: { model_id: modelId, success: result.success === true, http_status: result.http_status ?? null, tested_at: new Date().toISOString() } });
+  return response({ ...result, audit_recorded: auditResult.recorded }, 200, origin);
+}
+
 async function testProviderConnection(
   adminClient: ReturnType<typeof createClient<any>>,
   providerId: string,
@@ -1424,6 +1466,12 @@ if (error) throw error;
     // ==================================================
     // TESTAR LIGAÇÃO AO FORNECEDOR
     // ==================================================
+
+    if (action === "test_model_inference") {
+      const { provider_id, model_id, prompt } = body;
+      if (!validUuid(provider_id)) return response({ error: "Identificador de fornecedor inválido." }, 400, origin);
+      return await testModelInference(adminClient, provider_id as string, user.id, model_id, prompt, origin);
+    }
 
     if (action === "test_provider_connection") {
       const { provider_id } = body;
