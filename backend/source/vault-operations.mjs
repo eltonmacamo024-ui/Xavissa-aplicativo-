@@ -2,7 +2,7 @@
  * Best-effort cleanup for a Vault secret created before its metadata insert.
  * Returns false whenever deletion cannot be confirmed.
  *
- * @param {{ rpc: (name: string, args: Record<string, unknown>) => Promise<{ error?: { message?: string } | null }> }} adminClient
+ * @param {any} adminClient
  * @param {string} secretId
  * @param {{ error?: (...args: unknown[]) => void }} logger
  * @returns {Promise<boolean>}
