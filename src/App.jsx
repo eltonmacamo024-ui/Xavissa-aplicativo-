@@ -2583,6 +2583,7 @@ function Sistemas() {
   const [providerCredentialDrafts, setProviderCredentialDrafts] = useState({});
   const [providerCredentialStatus, setProviderCredentialStatus] = useState({});
   const [providerBusy, setProviderBusy] = useState(false);
+  const [providerStatusBusyId, setProviderStatusBusyId] = useState(null);
   const [providerNotice, setProviderNotice] = useState({ type: '', message: '' });
   const [modelLookups, setModelLookups] = useState({});
   const [modelSearch, setModelSearch] = useState('');
@@ -2671,6 +2672,27 @@ function Sistemas() {
     } catch (error) {
       setProviderNotice({ type: 'error', message: error?.message || 'Não foi possível guardar a credencial.' });
     } finally { setProviderBusy(false); }
+  };
+  const changeProviderStatus = async provider => {
+    if (!provider?.id) return;
+    try {
+      requirePrimaryAdmin();
+      const nextStatus = String(provider.status || '').toLowerCase() === 'active' ? 'inactive' : 'active';
+      setProviderStatusBusyId(provider.id);
+      setProviderNotice({ type: '', message: '' });
+      await invokeAiAdmin({ action: 'set_provider_status', provider_id: provider.id, status: nextStatus });
+      await loadRemoteAi();
+      setProviderNotice({
+        type: 'success',
+        message: nextStatus === 'active'
+          ? `${provider.provider_name || provider.provider_code} activado na plataforma.`
+          : `${provider.provider_name || provider.provider_code} desactivado na plataforma.`
+      });
+    } catch (error) {
+      setProviderNotice({ type: 'error', message: error?.message || 'Não foi possível alterar o estado do fornecedor.' });
+    } finally {
+      setProviderStatusBusyId(null);
+    }
   };
   const testProviderConnection = async provider => {
     if (!provider?.id) {
@@ -3150,7 +3172,7 @@ function Sistemas() {
                     const testing = providerTest.loadingId === provider.id;
                     const credential = providerCredentialStatus[provider.id];
                     return <article key={provider.id} style={{ padding: 13, border: '1px solid #40536b', borderRadius: 10, background: '#102039', display: 'grid', gap: 9 }}>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}><div><strong>{provider.provider_name || provider.provider_code || 'Fornecedor'}</strong><small style={{ display: 'block', marginTop: 4, color: '#cbd5e1', lineHeight: 1.5 }}>{provider.provider_code} · {provider.integration_type || 'api'} · {provider.status || 'sem estado'}</small><small style={{ display: 'block', color: '#94a3b8', overflowWrap: 'anywhere' }}>{provider.api_base_url || 'Endpoint não definido'}</small></div><button type="button" style={lightButton} onClick={() => openProviderEdit(provider)}>Editar</button></div>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}><div><strong>{provider.provider_name || provider.provider_code || 'Fornecedor'}</strong><small style={{ display: 'block', marginTop: 4, color: '#cbd5e1', lineHeight: 1.5 }}>{provider.provider_code} · {provider.integration_type || 'api'} · {provider.status || 'sem estado'}</small><small style={{ display: 'block', color: '#94a3b8', overflowWrap: 'anywhere' }}>{provider.api_base_url || 'Endpoint não definido'}</small></div><div style={{ display: 'flex', gap: 7, flexWrap: 'wrap' }}><button type="button" style={lightButton} onClick={() => openProviderEdit(provider)}>Editar</button><button type="button" style={provider.status === 'active' ? { ...lightButton, borderColor: '#d97706', color: '#fbbf24' } : primaryButton} disabled={providerStatusBusyId === provider.id || providerBusy} onClick={() => changeProviderStatus(provider)}>{providerStatusBusyId === provider.id ? 'A actualizar...' : provider.status === 'active' ? 'Desactivar fornecedor' : 'Activar fornecedor'}</button></div></div>
                       {provider.description && <p style={{ color: '#cbd5e1', fontSize: 12, margin: 0 }}>{provider.description}</p>}
                       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}><button type="button" style={lightButton} onClick={() => loadProviderCredentialStatus(provider)}>Verificar credencial</button><button type="button" style={lightButton} disabled={testing} onClick={() => testProviderConnection(provider)}>{testing ? 'A testar...' : `Testar ligação ${provider.provider_name || provider.provider_code || 'fornecedor'}`}</button></div>
                       {credential !== undefined && <div style={{ padding: 10, borderRadius: 8, background: '#0b1a2d', border: '1px solid #40536b' }}><strong style={{ color: credential?.status === 'configured' ? '#86efac' : '#cbd5e1', fontSize: 12 }}>Credencial: {credential?.status || 'não configurada'}</strong><label style={{ display: 'grid', gap: 5, marginTop: 8, color: '#cbd5e1', fontSize: 12 }}> {credential ? 'Nova chave API (substitui a atual)' : 'Chave API'}<input type="password" autoComplete="new-password" spellCheck={false} style={fieldStyle} value={providerCredentialDrafts[provider.id] || ''} onChange={e => setProviderCredentialDrafts(v => ({ ...v, [provider.id]: e.target.value }))} placeholder="Introduza a chave. Nunca será exibida novamente." /></label><button type="button" style={{ ...primaryButton, marginTop: 8 }} disabled={providerBusy || !(providerCredentialDrafts[provider.id] || '').trim()} onClick={() => saveProviderCredential(provider)}>{providerBusy ? 'A guardar...' : credential ? 'Atualizar credencial no Vault' : 'Guardar credencial no Vault'}</button></div>}
