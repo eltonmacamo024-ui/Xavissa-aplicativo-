@@ -137,3 +137,31 @@ test("model pagination stops safely on repeated cursors and configured limits", 
   assert.equal(limited.truncated, true);
   assert.equal(limited.pagesFetched, 1);
 });
+
+
+test("model pagination never exceeds maxItems even when a provider over-returns", async () => {
+  const result = await fetchAllModelPages({
+    providerCode: "openai",
+    modelsUrl: "https://api.openai.com/v1/models",
+    maxItems: 2,
+    fetchPage: async () => ({
+      ok: true,
+      status: 200,
+      payload: {
+        data: [{ id: "m1" }, { id: "m2" }, { id: "m3" }],
+        has_more: true,
+        last_id: "m3",
+      },
+    }),
+  });
+  assert.equal(result.items.length, 2);
+  assert.equal(result.truncated, true);
+});
+
+test("frontend warns when audit recording or credential status confirmation fails", () => {
+  assert.match(frontend, /audit_recorded\?\.\s*===\s*false/);
+  assert.match(frontend, /A operação foi concluída, mas o registo de auditoria falhou/);
+  assert.match(frontend, /Não foi possível confirmar o estado actualizado/);
+  assert.match(frontend, /return false;/);
+  assert.match(frontend, /type: warnings\.length \? 'warning' : 'success'/);
+});
