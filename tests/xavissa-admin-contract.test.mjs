@@ -68,7 +68,7 @@ test("provider activation and deactivation are available to the authenticated pr
   const statusBlock = backend.slice(statusStart, statusEnd);
   assert.match(statusBlock, /"active"/);
   assert.match(statusBlock, /"inactive"/);
-  assert.match(statusBlock, /adminClient\.rpc\(\s*"set_ai_provider_status_with_audit"/);
+  assert.match(statusBlock, /userClient\.rpc\(\s*"set_ai_provider_status_with_audit"/);\n  assert.doesNotMatch(statusBlock, /adminClient\.rpc\(\s*"set_ai_provider_status_with_audit"/);
   assert.match(statusBlock, /p_actor_user_id:\s*user\.id/);
   assert.match(statusBlock, /audit_recorded:\s*true/);
   assert.doesNotMatch(statusBlock, /\.from\("ai_providers"\)[\s\S]*?\.update\(/);
