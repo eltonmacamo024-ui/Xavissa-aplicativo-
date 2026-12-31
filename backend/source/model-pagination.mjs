@@ -54,9 +54,15 @@ export async function fetchAllModelPages({ providerCode, modelsUrl, fetchPage, m
     for (const row of rows) {
       const id = typeof row?.id === "string" ? row.id
         : typeof row?.name === "string" ? row.name : null;
-      if (id && !items.has(id)) items.set(id, row);
+      if (!id || items.has(id)) continue;
+      if (items.size >= maxItems) {
+        truncated = true;
+        break;
+      }
+      items.set(id, row);
     }
     pagesFetched += 1;
+    if (truncated) break;
     const next = getNextModelPageCursor(providerCode, page.payload);
     if (!next) break;
     if (seen.has(next) || next === cursor) throw new Error("Provider returned a repeated model pagination cursor.");
