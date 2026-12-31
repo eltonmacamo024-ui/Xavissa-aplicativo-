@@ -1502,6 +1502,58 @@ if (error) throw error;
     // OPERAÇÃO EXCLUSIVAMENTE DE LEITURA
     // ==================================================
 
+    // ==================================================
+    // CONSULTAR AUDITORIA DOS FORNECEDORES
+    // Leitura paginada, ordenada e com colunas explícitas.
+    // ==================================================
+
+    if (action === "get_provider_audit_logs") {
+      const { provider_id, action_filter, page = 1, page_size = 25 } = body;
+
+      if (provider_id !== undefined && !validUuid(provider_id)) {
+        return response({ error: "Identificador de fornecedor inválido." }, 400, origin);
+      }
+      if (action_filter !== undefined &&
+        (typeof action_filter !== "string" || action_filter.trim().length < 1 || action_filter.length > 100)) {
+        return response({ error: "Filtro de operação inválido." }, 400, origin);
+      }
+      if (!Number.isInteger(page) || (page as number) < 1 || (page as number) > 10000) {
+        return response({ error: "Número de página inválido." }, 400, origin);
+      }
+      if (!Number.isInteger(page_size) || (page_size as number) < 1 || (page_size as number) > 100) {
+        return response({ error: "O limite por página deve estar entre 1 e 100." }, 400, origin);
+      }
+
+      const safePage = page as number;
+      const safePageSize = page_size as number;
+      const from = (safePage - 1) * safePageSize;
+      const to = from + safePageSize - 1;
+      let query = adminClient
+        .from("ai_provider_audit_logs")
+        .select("id, provider_id, user_id, action, entity_type, old_data, new_data, reason, created_at", { count: "exact" })
+        .order("created_at", { ascending: false })
+        .order("id", { ascending: false })
+        .range(from, to);
+
+      if (provider_id) query = query.eq("provider_id", provider_id);
+      if (action_filter) query = query.eq("action", action_filter.trim());
+
+      const { data, error, count } = await query;
+      if (error) {
+        console.error("PROVIDER AUDIT READ ERROR:", error.message);
+        return response({ error: "Não foi possível consultar o histórico de auditoria." }, 500, origin);
+      }
+
+      return response({
+        success: true,
+        logs: data ?? [],
+        page: safePage,
+        page_size: safePageSize,
+        total: count ?? 0,
+        has_more: from + (data?.length ?? 0) < (count ?? 0),
+      }, 200, origin);
+    }
+
     if (action === "list_available_models") {
       const { provider_id } = body;
 
