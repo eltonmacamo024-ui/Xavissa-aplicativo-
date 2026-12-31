@@ -1,0 +1,207 @@
+\set ON_ERROR_STOP on
+
+-- Isolated PostgreSQL integration fixture. Never points at Supabase.
+do $$
+begin
+  if not exists (select 1 from pg_roles where rolname = 'anon') then create role anon nologin; end if;
+  if not exists (select 1 from pg_roles where rolname = 'authenticated') then create role authenticated nologin; end if;
+  if not exists (select 1 from pg_roles where rolname = 'service_role') then create role service_role nologin bypassrls; end if;
+end
+$$;
+
+drop table if exists public.ai_provider_audit_logs cascade;
+drop table if exists public.ai_providers cascade;
+drop table if exists public.platform_administrators cascade;
+
+create table public.platform_administrators (
+  id smallint primary key,
+  user_id uuid not null unique,
+  appointed_by uuid,
+  appointed_at timestamptz not null default now(),
+  status text not null default 'active'
+);
+
+create table public.ai_providers (
+  id uuid primary key,
+  provider_code text not null,
+  provider_name text not null,
+  description text,
+  api_base_url text,
+  integration_type text not null default 'api',
+  status text not null default 'inactive',
+  is_default boolean not null default false,
+  created_by uuid,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create table public.ai_provider_audit_logs (
+  id uuid primary key default gen_random_uuid(),
+  provider_id uuid,
+  user_id uuid,
+  action text not null,
+  entity_type text not null default 'ai_provider',
+  old_data jsonb,
+  new_data jsonb,
+  reason text,
+  created_at timestamptz not null default now()
+);
+
+alter table public.platform_administrators enable row level security;
+alter table public.ai_providers enable row level security;
+alter table public.ai_provider_audit_logs enable row level security;
+
+grant usage on schema public to anon, authenticated, service_role;
+grant select, insert, update, delete on public.ai_providers, public.ai_provider_audit_logs to service_role;
+grant select on public.platform_administrators to postgres;
+
+-- Fixed fixture identities, used only in this disposable CI database.
+insert into public.platform_administrators (id, user_id, status)
+values (1, '11111111-1111-4111-8111-111111111111', 'active');
+
+insert into public.ai_providers (id, provider_code, provider_name, status)
+values
+ ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'fixture-ok', 'Fixture Provider', 'inactive'),
+ ('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', 'fixture-rollback', 'Rollback Provider', 'inactive');
+
+\ir ../supabase/migrations/202612310001_set_ai_provider_status_with_audit.sql
+
+-- Privilege boundary: only service_role receives EXECUTE.
+do $$
+declare fn text := 'public.set_ai_provider_status_with_audit(uuid,text,uuid)';
+begin
+  if has_function_privilege('anon', fn, 'EXECUTE') then
+    raise exception 'anon unexpectedly has EXECUTE';
+  end if;
+  if has_function_privilege('authenticated', fn, 'EXECUTE') then
+    raise exception 'authenticated unexpectedly has EXECUTE';
+  end if;
+  if not has_function_privilege('service_role', fn, 'EXECUTE') then
+    raise exception 'service_role is missing EXECUTE';
+  end if;
+end
+$$;
+
+-- Valid status change and matching audit record.
+set role service_role;
+do $$
+declare r record;
+begin
+  select * into r from public.set_ai_provider_status_with_audit(
+    'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+    'active',
+    '11111111-1111-4111-8111-111111111111'
+  );
+  if r.provider_id <> 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'::uuid or r.status <> 'active' or r.updated_at is null then
+    raise exception 'valid call returned unexpected result';
+  end if;
+end
+$$;
+reset role;
+
+do $$
+begin
+  if (select status from public.ai_providers where id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa') <> 'active' then
+    raise exception 'provider status was not updated';
+  end if;
+  if (select count(*) from public.ai_provider_audit_logs where provider_id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+      and action='provider_status_changed'
+      and old_data = '{"status":"inactive"}'::jsonb
+      and new_data = '{"status":"active"}'::jsonb) <> 1 then
+    raise exception 'expected audit record missing or incorrect';
+  end if;
+end
+$$;
+
+-- Invalid and NULL statuses must be rejected with SQLSTATE 22023.
+set role service_role;
+do $$
+begin
+  begin
+    perform * from public.set_ai_provider_status_with_audit(
+      'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'invalid',
+      '11111111-1111-4111-8111-111111111111');
+    raise exception 'invalid status was accepted';
+  exception when sqlstate '22023' then null;
+  end;
+
+  begin
+    perform * from public.set_ai_provider_status_with_audit(
+      'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', null,
+      '11111111-1111-4111-8111-111111111111');
+    raise exception 'NULL status was accepted';
+  exception when sqlstate '22023' then null;
+  end;
+
+  begin
+    perform * from public.set_ai_provider_status_with_audit(
+      'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'maintenance',
+      '22222222-2222-4222-8222-222222222222');
+    raise exception 'non-admin actor was accepted';
+  exception when sqlstate '42501' then null;
+  end;
+
+  begin
+    perform * from public.set_ai_provider_status_with_audit(
+      'cccccccc-cccc-4ccc-8ccc-cccccccccccc', 'active',
+      '11111111-1111-4111-8111-111111111111');
+    raise exception 'missing provider was accepted';
+  exception when sqlstate 'P0002' then null;
+  end;
+end
+$$;
+reset role;
+
+-- Simulate an audit INSERT failure and prove the provider UPDATE rolls back.
+create function public.reject_fixture_audit_insert()
+returns trigger language plpgsql as $$
+begin
+  if new.provider_id = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'::uuid then
+    raise exception 'intentional audit failure' using errcode = '23514';
+  end if;
+  return new;
+end
+$$;
+create trigger reject_fixture_audit_insert
+before insert on public.ai_provider_audit_logs
+for each row execute function public.reject_fixture_audit_insert();
+
+set role service_role;
+do $$
+begin
+  begin
+    perform * from public.set_ai_provider_status_with_audit(
+      'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', 'active',
+      '11111111-1111-4111-8111-111111111111');
+    raise exception 'audit failure was not propagated';
+  exception when sqlstate '23514' then null;
+  end;
+end
+$$;
+reset role;
+
+do $$
+begin
+  if (select status from public.ai_providers where id='bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb') <> 'inactive' then
+    raise exception 'provider UPDATE was not rolled back after audit failure';
+  end if;
+  if exists (select 1 from public.ai_provider_audit_logs where provider_id='bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb') then
+    raise exception 'audit row unexpectedly exists after failed insert';
+  end if;
+end
+$$;
+
+-- Ensure the function remains SECURITY DEFINER with a pinned empty search_path.
+do $$
+declare secdef boolean; cfg text[];
+begin
+  select p.prosecdef, p.proconfig into secdef, cfg
+  from pg_proc p
+  join pg_namespace n on n.oid=p.pronamespace
+  where n.nspname='public' and p.proname='set_ai_provider_status_with_audit';
+  if secdef is distinct from true then raise exception 'function is not SECURITY DEFINER'; end if;
+  if not ('search_path=' = any(cfg)) then raise exception 'function search_path is not pinned empty'; end if;
+end
+$$;
+
+select 'provider status audit integration tests: PASS' as result;
