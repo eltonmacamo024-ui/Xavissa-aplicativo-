@@ -1153,13 +1153,15 @@ if (error) throw error;
         );
       }
 
-      const secret = api_key.trim();
+      // Runtime validators above establish these values as strings.
+      const providerId = provider_id as string;
+      const secret = (api_key as string).trim();
 
       const { data: provider, error: providerError } =
         await adminClient
           .from("ai_providers")
           .select("id, provider_code, provider_name")
-          .eq("id", provider_id)
+          .eq("id", providerId)
           .single();
 
       if (providerError || !provider) {
@@ -1306,7 +1308,9 @@ if (error) throw error;
         );
       }
 
-      const secret = api_key.trim();
+      // Runtime validators above establish these values as strings.
+      const providerId = provider_id as string;
+      const secret = (api_key as string).trim();
 
       const { data: credential, error: credentialError } =
         await adminClient
@@ -1314,7 +1318,7 @@ if (error) throw error;
           .select(
             "id, provider_id, vault_secret_id, secret_name, status",
           )
-          .eq("provider_id", provider_id)
+          .eq("provider_id", providerId)
           .single();
 
       if (credentialError || !credential) {
@@ -1422,7 +1426,7 @@ if (error) throw error;
         .select(
           "id, provider_id, secret_name, status, created_at, updated_at",
         )
-        .eq("provider_id", provider_id)
+        .eq("provider_id", providerId)
         .maybeSingle();
 
       if (error) throw error;
@@ -1463,9 +1467,10 @@ if (error) throw error;
         );
       }
 
+      const providerId = provider_id as string;
       return await listAvailableModels(
         adminClient,
-        provider_id,
+        providerId,
         origin,
       );
     }
@@ -1485,9 +1490,10 @@ if (error) throw error;
         );
       }
 
+      const providerId = provider_id as string;
       return await testProviderConnection(
         adminClient,
-        provider_id,
+        providerId,
         user.id,
         origin,
       );
