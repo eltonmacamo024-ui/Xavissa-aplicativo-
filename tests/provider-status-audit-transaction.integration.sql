@@ -51,6 +51,13 @@ grant usage on schema public to anon, authenticated, service_role;
 grant select, insert, update, delete on public.ai_providers, public.ai_provider_audit_logs to service_role;
 grant select on public.platform_administrators to postgres;
 
+create schema if not exists auth;
+create function auth.uid() returns uuid language sql stable as $
+  select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid
+$;
+grant usage on schema auth to authenticated;
+grant execute on function auth.uid() to authenticated, postgres;
+
 -- Fixed fixture identities, used only in this disposable CI database.
 insert into public.platform_administrators (id, user_id, status)
 values
@@ -64,7 +71,7 @@ values
 
 \ir ../supabase/migrations/202612310001_set_ai_provider_status_with_audit.sql
 
--- Privilege boundary: only service_role receives EXECUTE.
+-- Privilege boundary: only authenticated receives EXECUTE.
 do $$
 declare fn text := 'public.set_ai_provider_status_with_audit(uuid,text,uuid)';
 begin
@@ -74,17 +81,21 @@ begin
   if has_function_privilege('authenticated', fn, 'EXECUTE') then
     raise exception 'authenticated unexpectedly has EXECUTE';
   end if;
-  if not has_function_privilege('service_role', fn, 'EXECUTE') then
-    raise exception 'service_role is missing EXECUTE';
+  if has_function_privilege('service_role', fn, 'EXECUTE') then
+    raise exception 'service_role unexpectedly has EXECUTE';
+  end if;
+  if not has_function_privilege('authenticated', fn, 'EXECUTE') then
+    raise exception 'authenticated is missing EXECUTE';
   end if;
 end
 $$;
 
 -- Valid status change and matching audit record.
-set role service_role;
+set role authenticated;
 do $$
 declare r record;
 begin
+  perform set_config('request.jwt.claim.sub', '11111111-1111-4111-8111-111111111111', true);
   select * into r from public.set_ai_provider_status_with_audit(
     'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
     'active',
@@ -112,9 +123,10 @@ end
 $$;
 
 -- Invalid and NULL statuses must be rejected with SQLSTATE 22023.
-set role service_role;
-do $$
+set role authenticated;
+do $
 begin
+  perform set_config('request.jwt.claim.sub', '11111111-1111-4111-8111-111111111111', true);
   begin
     perform * from public.set_ai_provider_status_with_audit(
       'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'invalid',
@@ -172,7 +184,7 @@ create trigger reject_fixture_audit_insert
 before insert on public.ai_provider_audit_logs
 for each row execute function public.reject_fixture_audit_insert();
 
-set role service_role;
+set role authenticated;
 do $$
 begin
   begin
