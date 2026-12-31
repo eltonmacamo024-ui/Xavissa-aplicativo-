@@ -1119,7 +1119,7 @@ if (error) throw error;
         return response({ error: "Estado inválido." }, 400, origin);
       }
 
-      const { data, error } = await adminClient.rpc(
+      const { data, error } = await userClient.rpc(
         "set_ai_provider_status_with_audit",
         {
           p_provider_id: provider_id,
