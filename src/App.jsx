@@ -2856,7 +2856,7 @@ function Sistemas() {
   const [screenStack, setScreenStack] = useState([{ type: 'home' }]);
   const [agentFormOpen, setAgentFormOpen] = useState(false);
   const [editingAgentId, setEditingAgentId] = useState(null);
-  const [agentForm, setAgentForm] = useState({ name: '', subtitle: '', description: '', instructions: '', model: '' });
+  const [agentForm, setAgentForm] = useState({ name: '', subtitle: '', description: '', modelProviderId: '', modelId: '' });
   const [notice, setNotice] = useState('');
   const [approvalReasons, setApprovalReasons] = useState({});
   const [approvalAction, setApprovalAction] = useState({ requestId: null, decision: null });
@@ -2954,26 +2954,56 @@ function Sistemas() {
   };
   const openNewAgent = () => {
     setEditingAgentId(null);
-    setAgentForm({ name: '', subtitle: '', description: '', instructions: '', model: '' });
+    setAgentForm({ name: '', subtitle: '', description: '', modelProviderId: '', modelId: '' });
     setAgentFormOpen(true);
   };
   const editAgent = agent => {
     setEditingAgentId(agent.id);
-    setAgentForm({ name: agent.name, subtitle: agent.subtitle || '', description: agent.description || '', instructions: agent.instructions || '', model: agent.model || '' });
+    setAgentForm({ name: agent.name, subtitle: agent.subtitle || '', description: agent.description || '', modelProviderId: agent.modelProviderId || '', modelId: agent.modelId || '' });
     setAgentFormOpen(true);
   };
+  const selectedAgentProvider = (remoteAi.data?.providers || []).find(provider => provider.id === agentForm.modelProviderId);
+  const selectedAgentModel = (modelLookups[agentForm.modelProviderId]?.models || []).find(model => model.id === agentForm.modelId);
+  const agentCompatibility = (() => {
+    if (!agentForm.modelId || !selectedAgentModel) return { level: 'pending', title: 'Selecção pendente', detail: 'Escolha um modelo consultado no módulo Modelos para avaliar a compatibilidade.' };
+    const modelType = classifyModel(selectedAgentModel.id, selectedAgentModel);
+    const text = `${agentForm.name} ${agentForm.subtitle} ${agentForm.description}`.toLowerCase();
+    const textRole = /venda|comercial|cliente|atendimento|suporte|consultor|gestor|administr|analis|relat|assistente|coordena|recursos humanos|rh|marketing|conte[uú]do|invent[aá]rio|stock|armaz[eé]m|finan|contabil/.test(text);
+    const declaredText = Array.isArray(selectedAgentModel.supported_generation_methods) && selectedAgentModel.supported_generation_methods.some(method => /generatecontent|generateanswer|chatcompletion|completion|response/i.test(String(method)));
+    if (modelType === 'text' || declaredText) return { level: 'compatible', title: 'Compatibilidade funcional provável', detail: 'O modelo declara ou indica capacidade de texto e raciocínio, adequada à interpretação de instruções e execução conversacional. A adequação final depende de testes reais com as tarefas do cargo.' };
+    if (modelType === 'other' && textRole) return { level: 'review', title: 'Compatibilidade por confirmar', detail: 'O catálogo não identifica claramente uma capacidade conversacional. Verifique documentação e capacidades do fornecedor antes de atribuir este modelo.' };
+    return { level: 'incompatible', title: 'Possível incompatibilidade', detail: 'O modelo não está identificado como modelo conversacional. Um agente orientado a tarefas e instruções necessita de capacidade de geração de texto.' };
+  })();
+  const generatedAgentPrompt = [
+    `IDENTIDADE DO AGENTE: ${agentForm.name.trim() || '[Nome do agente]'}.`,
+    `ESPECIALIDADE / CARGO: ${agentForm.subtitle.trim() || '[Especialidade a definir]'}.`,
+    `MISSÃO E CONTEXTO: ${agentForm.description.trim() || '[Descrição funcional a preencher]'}.`,
+    'OBJECTIVO: executar apenas tarefas compatíveis com a missão e com as permissões que lhe forem formalmente atribuídas.',
+    'COMPORTAMENTO: comunicar com clareza, rigor, profissionalismo e transparência; confirmar os dados antes de os apresentar; distinguir factos, estimativas e informação em falta.',
+    'LIMITES: não inventar preços, produtos, políticas, resultados ou autorizações; não aceder a dados fora do âmbito concedido; não executar operações críticas sem aprovação exigida.',
+    'ESCALONAMENTO: quando faltar informação, capacidade técnica ou autorização, explicar a limitação e encaminhar o caso para um responsável humano.',
+    'SEGURANÇA: respeitar confidencialidade, privilégios mínimos, registos de auditoria e instruções do sistema. As permissões concretas serão definidas no contrato e nas associações aprovadas.'
+  ].join('\\n\\n');
   const saveAgent = event => {
     event.preventDefault();
-    if (!agentForm.name.trim() || !agentForm.description.trim() || !agentForm.instructions.trim()) {
-      setNotice('Preencha o nome, a descrição e as instruções do agente.');
+    if (!agentForm.name.trim() || !agentForm.subtitle.trim() || !agentForm.description.trim()) {
+      setNotice('Preencha o nome, a especialidade e a descrição funcional do agente.');
+      return;
+    }
+    if (!selectedAgentProvider || !selectedAgentModel) {
+      setNotice('Seleccione um fornecedor e um modelo consultado no módulo Modelos.');
+      return;
+    }
+    if (agentCompatibility.level === 'incompatible') {
+      setNotice('O modelo seleccionado não apresenta capacidade identificada para este cargo. Escolha outro modelo.');
       return;
     }
     const next = editingAgentId
-      ? agents.map(agent => agent.id === editingAgentId ? { ...agent, ...agentForm, name: agentForm.name.trim() } : agent)
-      : [...agents, { id: `custom-${Date.now()}`, ...agentForm, name: agentForm.name.trim(), products: [], active: false, system: false }];
+      ? agents.map(agent => agent.id === editingAgentId ? { ...agent, ...agentForm, generatedPrompt: generatedAgentPrompt, compatibility: agentCompatibility, name: agentForm.name.trim() } : agent)
+      : [...agents, { id: `proposal-${Date.now()}`, ...agentForm, generatedPrompt: generatedAgentPrompt, compatibility: agentCompatibility, name: agentForm.name.trim(), products: [], active: false, system: false }];
     persistAgents(next);
     setAgentFormOpen(false);
-    if (!editingAgentId) setNotice('Agente criado como rascunho. Ligue-o à infraestrutura antes de o publicar.');
+    setNotice('Proposta local guardada com modelo seleccionado e instruções geradas. Ainda não é um agente oficial nem pode executar tarefas.');
   };
   const toggleAssociation = (agentId, productId) => persistAgents(agents.map(agent => agent.id === agentId ? { ...agent, products: (agent.products || []).includes(productId) ? agent.products.filter(id => id !== productId) : [...(agent.products || []), productId] } : agent));
   const WindowHeader = ({ title, subtitle }) => (
@@ -3249,11 +3279,35 @@ function Sistemas() {
             <h2 style={{ margin: '0 0 6px', color: '#fff' }}>{editingAgentId ? 'Editar proposta de agente' : 'Preparar proposta de agente'}</h2>
             <p style={{ margin: 0, color: '#cbd5e1' }}>Registe uma proposta inicial de identidade, finalidade e comportamento. Esta informação fica apenas neste navegador: não cria um agente oficial, não é enviada ao Supabase e não concede permissões.</p>
           </div>
-          <label style={{ display: 'grid', gap: 6 }}>Nome<input required style={fieldStyle} value={agentForm.name} onChange={e => setAgentForm({ ...agentForm, name: e.target.value })} /></label>
-          <label style={{ display: 'grid', gap: 6 }}>Especialidade<input style={fieldStyle} value={agentForm.subtitle} onChange={e => setAgentForm({ ...agentForm, subtitle: e.target.value })} /></label>
-          <label style={{ display: 'grid', gap: 6 }}>Descrição<textarea required rows={3} style={fieldStyle} value={agentForm.description} onChange={e => setAgentForm({ ...agentForm, description: e.target.value })} /></label>
-          <label style={{ display: 'grid', gap: 6 }}>Instruções principais<textarea required rows={5} style={fieldStyle} value={agentForm.instructions} onChange={e => setAgentForm({ ...agentForm, instructions: e.target.value })} /></label>
-          <label style={{ display: 'grid', gap: 6 }}>Modelo pretendido (opcional)<input style={fieldStyle} value={agentForm.model} onChange={e => setAgentForm({ ...agentForm, model: e.target.value })} placeholder="Será associado ao catálogo de modelos quando integrado" /></label>
+          <label style={{ display: 'grid', gap: 6 }}>Nome do agente<input required maxLength={120} style={fieldStyle} value={agentForm.name} onChange={e => setAgentForm({ ...agentForm, name: e.target.value })} placeholder="Ex.: Assistente Comercial" /></label>
+          <label style={{ display: 'grid', gap: 6 }}>Cargo / especialidade<input required maxLength={160} style={fieldStyle} value={agentForm.subtitle} onChange={e => setAgentForm({ ...agentForm, subtitle: e.target.value })} placeholder="Ex.: Atendimento e apoio comercial" /></label>
+          <label style={{ display: 'grid', gap: 6 }}>Descrição funcional<textarea required rows={4} maxLength={3000} style={fieldStyle} value={agentForm.description} onChange={e => setAgentForm({ ...agentForm, description: e.target.value })} placeholder="Descreva a missão, tarefas, público atendido, decisões permitidas e limites do cargo." /></label>
+          <section style={{ display: 'grid', gap: 8, padding: 12, border: '1px solid #40536b', borderRadius: 10, background: '#0b1d33' }}>
+            <strong style={{ color: '#86efac' }}>Modelo de IA associado</strong>
+            <p style={{ margin: 0, color: '#cbd5e1', fontSize: 12 }}>A associação é feita a partir dos modelos consultados no módulo Modelos. Apenas fornecedores activos e modelos de texto disponíveis podem ser seleccionados.</p>
+            <label style={{ display: 'grid', gap: 5 }}>Fornecedor
+              <select required style={fieldStyle} value={agentForm.modelProviderId} onChange={e => setAgentForm({ ...agentForm, modelProviderId: e.target.value, modelId: '' })}>
+                <option value="">Seleccionar fornecedor activo</option>
+                {(remoteAi.data?.providers || []).filter(provider => String(provider.status || '').toLowerCase() === 'active').map(provider => <option key={provider.id} value={provider.id}>{provider.provider_name || provider.provider_code}</option>)}
+              </select>
+            </label>
+            <label style={{ display: 'grid', gap: 5 }}>Modelo consultado no catálogo
+              <select required style={fieldStyle} value={agentForm.modelId} onChange={e => setAgentForm({ ...agentForm, modelId: e.target.value })}>
+                <option value="">Seleccionar modelo</option>
+                {(modelLookups[agentForm.modelProviderId]?.models || []).filter(model => classifyModel(model.id, model) === 'text').map(model => <option key={model.id} value={model.id}>{model.id}</option>)}
+              </select>
+            </label>
+            {!agentForm.modelProviderId && <small style={{ color: '#fbbf24' }}>Se ainda não consultou modelos, abra Modelos, execute a consulta do fornecedor e volte ao cadastro.</small>}
+            {agentForm.modelId && <div style={{ padding: 10, borderRadius: 8, background: '#102039', border: agentCompatibility.level === 'compatible' ? '1px solid #16a34a' : '1px solid #d97706' }}>
+              <strong>{agentCompatibility.title}</strong><p style={{ margin: '5px 0 0', color: '#cbd5e1', fontSize: 12, lineHeight: 1.5 }}>{agentCompatibility.detail}</p>
+            </div>}
+          </section>
+          <section style={{ display: 'grid', gap: 7, padding: 12, border: '1px solid #40536b', borderRadius: 10, background: '#0b1d33' }}>
+            <strong style={{ color: '#86efac' }}>Prompt profissional gerado automaticamente</strong>
+            <p style={{ margin: 0, color: '#cbd5e1', fontSize: 12 }}>O texto é reconstruído com base na identidade, cargo e descrição. Será uma proposta de instruções centrais, sujeita a revisão, validação e aprovação antes de ser instalada no agente activo.</p>
+            <pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', margin: 0, padding: 10, borderRadius: 8, background: '#102039', color: '#e2e8f0', fontSize: 12, lineHeight: 1.5 }}>{generatedAgentPrompt}</pre>
+          </section>
+          <div style={{ padding: 10, border: '1px dashed #64748b', borderRadius: 9, color: '#cbd5e1', fontSize: 12 }}>Produtos: não são associados nesta fase. A associação só será proposta no contrato, usando exclusivamente produtos oficiais existentes e activos e definindo as funções e permissões do agente em cada produto.</div>
           <div style={{ display: 'flex', gap: 9, flexWrap: 'wrap' }}><button type="submit" style={primaryButton}>Guardar proposta local</button><button type="button" style={lightButton} onClick={() => setAgentFormOpen(false)}>Cancelar</button></div>
         </form>
       )}
