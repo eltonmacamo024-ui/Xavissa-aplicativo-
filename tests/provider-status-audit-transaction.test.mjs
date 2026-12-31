@@ -20,7 +20,9 @@ test("provider status handler uses the atomic audit RPC and does not update the 
 test("atomic migration updates provider and inserts audit in one database function", () => {
   assert.match(migration, /create or replace function public\.set_ai_provider_status_with_audit/);
   assert.match(migration, /security definer/);
+  assert.match(migration, /p_status is null or p_status not in/);
   assert.match(migration, /for update/);
+  assert.match(migration, /update public\\.ai_providers as ap[\\s\\S]*returning ap\\.updated_at into v_updated_at/);
   assert.match(migration, /update public\.ai_providers/);
   assert.match(migration, /insert into public\.ai_provider_audit_logs/);
   assert.match(migration, /platform_administrators/);
