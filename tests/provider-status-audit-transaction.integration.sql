@@ -206,7 +206,13 @@ begin
   join pg_namespace n on n.oid=p.pronamespace
   where n.nspname='public' and p.proname='set_ai_provider_status_with_audit';
   if secdef is distinct from true then raise exception 'function is not SECURITY DEFINER'; end if;
-  if not (cfg @> array['search_path=""']::text[] or cfg @> array['search_path=']::text[]) then
+  if cfg is null
+     or not exists (
+       select 1
+       from unnest(cfg) as setting
+       where split_part(setting, '=', 1) = 'search_path'
+         and replace(split_part(setting, '=', 2), '"', '') = ''
+     ) then
     raise exception 'function search_path is not pinned empty: %', cfg;
   end if;
 end
