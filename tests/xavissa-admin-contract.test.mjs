@@ -161,7 +161,7 @@ test("model pagination never exceeds maxItems even when a provider over-returns"
 test("frontend warns when audit recording or credential status confirmation fails", () => {
   assert.match(frontend, /\?\.audit_recorded\s*===\s*false/);
   assert.match(frontend, /A operação foi concluída, mas o registo de auditoria falhou/);
-  assert.match(frontend, /Não foi possível confirmar o estado actualizado/);
+  assert.match(frontend, /não foi possível confirmar o estado actualizado/i);
   assert.match(frontend, /return false;/);
   assert.match(frontend, /type: warnings\.length \? 'warning' : 'success'/);
 });
