@@ -48,7 +48,12 @@ test("model pagination builds provider-specific cursor URLs and removes duplicat
 
 test("policy helpers retain exact production CORS allowlist and strict validation", () => {
   assert.equal(isAllowedOrigin("https://xavissa-aplicativo-tp8q.vercel.app"), true);
+  assert.equal(isAllowedOrigin("https://xavissa-aplicativo-tp8q-eg5ge0huy-er-admin1.vercel.app"), true);
+  assert.equal(isAllowedOrigin("https://xavissa-aplicativo-git-integration-ai-provider-5edf7c-er-admin1.vercel.app"), true);
   assert.equal(isAllowedOrigin("https://random-preview.vercel.app"), false);
+  assert.equal(isAllowedOrigin("https://xavissa-aplicativo-tp8q-evil.vercel.app.attacker.test"), false);
+  assert.equal(isAllowedOrigin("http://xavissa-aplicativo-tp8q-eg5ge0huy-er-admin1.vercel.app"), false);
+  assert.equal(isAllowedOrigin("https://xavissa-aplicativo-tp8q-eg5ge0huy-er-admin1.vercel.app:444"), false);
   assert.equal(validProviderBaseUrl("openai", "https://api.openai.com/v1"), true);
   assert.equal(validProviderBaseUrl("openai", "https://api.openai.com.evil.example/v1"), false);
   assert.equal(validIntegrationType("api"), true);
