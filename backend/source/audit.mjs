@@ -15,3 +15,17 @@ export async function writeInferenceAudit(adminClient, record, logger = console)
     return { recorded: false };
   }
 }
+
+
+/**
+ * Required preflight audit for billable inference operations.
+ * Throws on persistence failure so the caller can fail closed before outbound requests.
+ */
+export async function writeInferenceAuditRequired(adminClient, record, logger = console) {
+  const { error } = await adminClient.from("ai_provider_audit_logs").insert(record);
+  if (error) {
+    logger.error?.("REQUIRED INFERENCE AUDIT ERROR:", error.message ?? "insert failed");
+    throw new Error("Não foi possível registar a intenção do teste de inferência.");
+  }
+  return { recorded: true };
+}
