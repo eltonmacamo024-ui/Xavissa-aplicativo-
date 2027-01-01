@@ -85,6 +85,45 @@ revoke all on function public.grant_ai_admin_submitter(uuid, text)
 grant execute on function public.grant_ai_admin_submitter(uuid, text)
   to authenticated;
 
+-- Restricted model catalogue for active AI proposal submitters.
+-- Exposes only public model identifiers and labels, never provider credentials.
+create or replace function public.list_active_ai_models_for_submitter()
+returns table (id uuid, model_code text, model_name text)
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+declare
+  v_actor uuid := auth.uid();
+begin
+  if v_actor is null then
+    raise exception 'Sessão autenticada obrigatória.';
+  end if;
+
+  if not (
+    public.is_primary_admin()
+    or exists (
+      select 1
+      from public.ai_admin_submitters s
+      where s.user_id = v_actor and s.status = 'active'
+    )
+  ) then
+    raise exception 'Acesso não autorizado ao catálogo de modelos.';
+  end if;
+
+  return query
+    select m.id, m.model_code, m.model_name
+    from public.ai_models m
+    where m.status = 'active'
+    order by m.model_name;
+end;
+$function$;
+
+revoke all on function public.list_active_ai_models_for_submitter()
+  from public, anon;
+grant execute on function public.list_active_ai_models_for_submitter()
+  to authenticated;
+
 create or replace function public.submit_ai_admin_agent_proposal(
   p_name text,
   p_agent_code text,
