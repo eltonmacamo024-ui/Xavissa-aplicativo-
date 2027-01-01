@@ -415,6 +415,66 @@ begin
 end
 $$;
 
+-- The requester must not execute their own request, even after another primary admin approves it.
+set role authenticated;
+do $
+declare req uuid;
+begin
+  perform set_config('request.jwt.claim.sub', '33333333-3333-4333-8333-333333333333', true);
+  req := public.request_ai_provider_activation(
+    'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+    'Solicitação para validar separação de execução.',
+    24
+  );
+  perform set_config('request.jwt.claim.sub', '44444444-4444-4444-8444-444444444444', true);
+  perform * from public.review_ai_provider_activation(
+    req, 'approved', 'Aprovação por administrador diferente do solicitante.'
+  );
+  perform set_config('request.jwt.claim.sub', '33333333-3333-4333-8333-333333333333', true);
+  begin
+    perform * from public.execute_ai_provider_activation(
+      req, 'O solicitante não pode executar o próprio pedido.'
+    );
+    raise exception 'requester execution should have been denied';
+  exception when sqlstate '42501' then null;
+  end;
+  perform set_config('request.jwt.claim.sub', '11111111-1111-4111-8111-111111111111', true);
+  perform * from public.execute_ai_provider_activation(
+    req, 'Execução por administrador diferente do solicitante.'
+  );
+end
+$;
+reset role;
+
+-- Expiry transition must create an audit record as well as mark the request expired.
+do $
+declare req uuid; before_count integer; after_count integer;
+begin
+  perform set_config('request.jwt.claim.sub', '33333333-3333-4333-8333-333333333333', true);
+  req := public.request_ai_provider_activation(
+    'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+    'Pedido adicional para testar auditoria de expiração.',
+    1
+  );
+  update public.ai_provider_approval_requests
+     set expires_at = now() - interval '1 minute'
+   where id = req;
+  select count(*) into before_count from public.ai_provider_audit_logs
+   where action = 'provider_activation_expired'
+     and new_data->>'request_id' = req::text;
+  perform set_config('request.jwt.claim.sub', '11111111-1111-4111-8111-111111111111', true);
+  perform * from public.review_ai_provider_activation(
+    req, 'approved', 'Tentativa de revisão após expiração.'
+  );
+  select count(*) into after_count from public.ai_provider_audit_logs
+   where action = 'provider_activation_expired'
+     and new_data->>'request_id' = req::text;
+  if after_count <> before_count + 1 then
+    raise exception 'expiry transition audit record missing or duplicated';
+  end if;
+end
+$;
+
 -- Failed activation audit must roll back both provider status and request execution state.
 create trigger reject_provider_activation_audit
 before insert on public.ai_provider_audit_logs
