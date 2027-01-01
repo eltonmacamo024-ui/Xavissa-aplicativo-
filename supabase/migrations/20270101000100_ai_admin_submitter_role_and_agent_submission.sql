@@ -101,7 +101,6 @@ declare
   v_actor uuid := auth.uid();
   v_agent_id uuid;
   v_request_id uuid;
-  v_now timestamptz := clock_timestamp();
 begin
   if v_actor is null then
     raise exception 'Sessão autenticada obrigatória.';
@@ -122,7 +121,7 @@ begin
     raise exception 'Dados da proposta inválidos.';
   end if;
 
-  if p_risk_level not in ('low', 'moderate', 'high', 'critical') then
+  if p_risk_level is null or p_risk_level not in ('low', 'moderate', 'high', 'critical') then
     raise exception 'Nível de risco inválido.';
   end if;
 
@@ -184,5 +183,63 @@ revoke all on function public.submit_ai_admin_agent_proposal(
 grant execute on function public.submit_ai_admin_agent_proposal(
   text, text, text, text, uuid, text
 ) to authenticated;
+
+create or replace function public.set_ai_admin_submitter_status(
+  p_user_id uuid,
+  p_status text,
+  p_reason text
+) returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+declare
+  v_actor uuid := auth.uid();
+  v_old_status text;
+begin
+  if v_actor is null or not public.is_primary_admin() then
+    raise exception 'Apenas o Administrador Principal pode alterar este papel.';
+  end if;
+
+  if p_status is null or p_status not in ('active', 'suspended', 'revoked') then
+    raise exception 'Estado do papel inválido.';
+  end if;
+
+  if p_reason is null or length(btrim(p_reason)) < 5
+     or length(p_reason) > 1000 then
+    raise exception 'Justificação obrigatória (5 a 1000 caracteres).';
+  end if;
+
+  select s.status into v_old_status
+  from public.ai_admin_submitters s
+  where s.user_id = p_user_id
+  for update;
+
+  if not found then
+    raise exception 'Submissor não encontrado.';
+  end if;
+
+  update public.ai_admin_submitters
+  set status = p_status, updated_at = clock_timestamp()
+  where user_id = p_user_id;
+
+  insert into public.audit_logs
+    (user_id, action, entity_type, entity_id, old_data, new_data, reason)
+  values
+    (v_actor, 'ai_admin_submitter_status_changed', 'user', p_user_id,
+     jsonb_build_object('status', v_old_status),
+     jsonb_build_object('status', p_status), btrim(p_reason));
+
+  return jsonb_build_object(
+    'success', true, 'user_id', p_user_id,
+    'previous_status', v_old_status, 'status', p_status
+  );
+end;
+$function$;
+
+revoke all on function public.set_ai_admin_submitter_status(uuid, text, text)
+  from public, anon;
+grant execute on function public.set_ai_admin_submitter_status(uuid, text, text)
+  to authenticated;
 
 commit;
