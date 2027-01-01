@@ -4,6 +4,7 @@ import { writeAudit } from "./audit.mjs";
 import { deleteVaultSecretBestEffort } from "./vault-operations.mjs";
 import { fetchAllModelPages } from "./model-pagination.mjs";
 import { buildInferenceRequest, parseInferenceResponse } from "./inference-protocol.mjs";
+import { isProviderInferenceAllowed } from "./provider-status.mjs";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SUPABASE_ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY")!;
@@ -182,10 +183,18 @@ async function testModelInference(
 
   const { data: provider, error: providerError } = await adminClient
     .from("ai_providers")
-    .select("id, provider_code, api_base_url")
+    .select("id, provider_code, api_base_url, status")
     .eq("id", providerId)
     .single();
   if (providerError || !provider) return response({ error: "Fornecedor não encontrado." }, 404, origin);
+  if (!isProviderInferenceAllowed(provider.status)) {
+    return response({
+      success: false,
+      error: "A inferência está bloqueada porque o fornecedor não está activo.",
+      code: "PROVIDER_NOT_ACTIVE",
+      provider_status: provider.status ?? null,
+    }, 409, origin);
+  }
 
   const adapter = getProviderAdapter(provider.provider_code);
   if (!adapter) return response({ error: "Este fornecedor ainda não possui um adaptador oficial suportado." }, 400, origin);
