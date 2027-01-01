@@ -312,6 +312,28 @@ async function testModelInference(
     }, 503, origin);
   }
 
+  const recordPreInferenceFailure = async (code: string) => {
+    try {
+      await writeInferenceAuditRequired(adminClient, {
+        provider_id: providerId,
+        user_id: userId,
+        action: "model_inference_test_failed",
+        entity_type: "ai_model",
+        new_data: {
+          request_id: inferenceRequestId,
+          model_id: modelId,
+          provider_code: adapter.code,
+          phase: "failed",
+          failure_code: code,
+          failed_at: new Date().toISOString(),
+        },
+      });
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
   const catalogueController = new AbortController();
   const catalogueTimeout = setTimeout(() => catalogueController.abort(), 15000);
   try {
@@ -336,20 +358,25 @@ async function testModelInference(
       },
     });
     if ("error" in catalogue) {
-      return response({ error: "Não foi possível validar o modelo no catálogo do fornecedor.", http_status: catalogue.status }, 502, origin);
+      const auditRecorded = await recordPreInferenceFailure("MODEL_CATALOG_REQUEST_FAILED");
+      return response({ error: "Não foi possível validar o modelo no catálogo do fornecedor.", http_status: catalogue.status, audit_recorded: auditRecorded }, 502, origin);
     }
     if (catalogue.truncated) {
+      const auditRecorded = await recordPreInferenceFailure("MODEL_CATALOG_INCOMPLETE");
       return response({
         error: "O catálogo do fornecedor excedeu o limite de páginas desta validação. Não é possível confirmar este modelo com segurança.",
         code: "MODEL_CATALOG_INCOMPLETE",
+        audit_recorded: auditRecorded,
       }, 503, origin);
     }
     if (!catalogue.items.some((item: any) => (adapter.code === "google" ? item.name === modelId : item.id === modelId))) {
-      return response({ error: "O modelo seleccionado não consta do catálogo disponível para esta credencial." }, 400, origin);
+      const auditRecorded = await recordPreInferenceFailure("MODEL_NOT_IN_PROVIDER_CATALOG");
+      return response({ error: "O modelo seleccionado não consta do catálogo disponível para esta credencial.", audit_recorded: auditRecorded }, 400, origin);
     }
   } catch (error) {
     const timedOut = error instanceof Error && error.name === "AbortError";
-    return response({ error: timedOut ? "A validação do catálogo excedeu 15 segundos." : "Falha ao validar o modelo no catálogo do fornecedor." }, 502, origin);
+    const auditRecorded = await recordPreInferenceFailure(timedOut ? "MODEL_CATALOG_TIMEOUT" : "MODEL_CATALOG_VALIDATION_ERROR");
+    return response({ error: timedOut ? "A validação do catálogo excedeu 15 segundos." : "Falha ao validar o modelo no catálogo do fornecedor.", audit_recorded: auditRecorded }, 502, origin);
   } finally {
     clearTimeout(catalogueTimeout);
   }
