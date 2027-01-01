@@ -105,6 +105,15 @@ test("frontend invokes the administrative edge function and supported actions", 
 });
 
 
+test("provider approval dialog blocks requester execution in the UI and supports Escape", async () => {
+  const app = await readFile(new URL("../src/App.jsx", import.meta.url), "utf8");
+  assert.match(app, /O solicitante não pode executar o próprio pedido/);
+  assert.match(app, /request\.requested_by === remoteAi\.diagnostics\?\.userId/);
+  assert.match(app, /event\.key === 'Escape'/);
+  assert.match(app, /role="dialog"/);
+  assert.match(app, /aria-modal="true"/);
+});
+
 test("provider activation workflow is wired end-to-end and direct activation stays blocked", async () => {
   const app = await readFile(new URL("../src/App.jsx", import.meta.url), "utf8");
   const migration = await readFile(new URL("../supabase/migrations/202701010001_ai_provider_activation_approval_workflow.sql", import.meta.url), "utf8");
