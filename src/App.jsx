@@ -2664,9 +2664,9 @@ function AiSubmitterManagement() {
             {row.status !== 'revoked' && <button type="button" style={{ ...lightButton, border: '1px solid #b45309' }} disabled={busy} onClick={() => changeStatus(row, 'revoked')}>Revogar</button>}
           </div>
         </article>
-      )) : <p style={{ margin: 0, color: '#cbd5e1', fontSize: 13 }}>{loading ? 'A carregar...' : 'Nenhum papel atribuído visível. Se a migração ainda não foi aplicada, a consulta poderá falhar.'}</p>}
+      )) : <p style={{ margin: 0, color: '#cbd5e1', fontSize: 13 }}>{loading ? 'A carregar...' : 'Nenhum Administrador Secundário de IA foi atribuído a esta plataforma.'}</p>}
       {message.text && <div role="status" style={{ padding: 10, borderRadius: 8, border: '1px solid #64748b', color: message.type === 'error' ? '#fca5a5' : '#86efac' }}>{message.text}</div>}
-      <small style={{ color: '#fbbf24' }}>A migração SQL permanece por aplicar. Este painel só funcionará depois de revisão e autorização separada para produção.</small>
+      <small style={{ color: '#fbbf24' }}>A estrutura de permissões está disponível. Ainda não existe nenhuma conta com este papel; a atribuição exige uma decisão administrativa justificada.</small>
     </section>
   );
 }
