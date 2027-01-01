@@ -251,3 +251,211 @@ end
 $$;
 
 select 'provider status audit integration tests: PASS' as result;
+
+
+-- Separate approval workflow fixture and authorization helpers.
+create table public.user_profiles (
+  id uuid primary key,
+  platform_role text not null,
+  account_status text not null
+);
+insert into public.user_profiles values
+ ('33333333-3333-4333-8333-333333333333', 'platform_admin', 'approved');
+
+create or replace function public.is_primary_admin()
+returns boolean language sql stable security definer set search_path = ''
+as $$
+  select exists (
+    select 1 from public.platform_administrators pa
+     where pa.user_id = auth.uid() and pa.status = 'active'
+  );
+$$;
+create or replace function public.is_platform_admin()
+returns boolean language sql stable security definer set search_path = ''
+as $$
+  select exists (
+    select 1 from public.user_profiles up
+     where up.id = auth.uid()
+       and up.platform_role = 'platform_admin'
+       and up.account_status = 'approved'
+  );
+$$;
+grant execute on function public.is_primary_admin() to authenticated;
+grant execute on function public.is_platform_admin() to authenticated;
+
+\\ir ../supabase/migrations/202701010001_ai_provider_activation_approval_workflow.sql
+
+-- Only authenticated can call the workflow functions.
+do $$
+declare fn text;
+begin
+  foreach fn in array array[
+    'public.request_ai_provider_activation(uuid,text,integer)',
+    'public.review_ai_provider_activation(uuid,text,text)',
+    'public.execute_ai_provider_activation(uuid,text)'
+  ] loop
+    if has_function_privilege('anon', fn, 'EXECUTE')
+       or has_function_privilege('service_role', fn, 'EXECUTE') then
+      raise exception 'Unexpected public execution grant on %', fn;
+    end if;
+    if not has_function_privilege('authenticated', fn, 'EXECUTE') then
+      raise exception 'authenticated missing execution grant on %', fn;
+    end if;
+  end loop;
+end
+$$;
+
+-- Platform admin requests; primary admin cannot self-review; reviewer approves; activation is atomic.
+set role authenticated;
+do $$
+declare req uuid; result record;
+begin
+  perform set_config('request.jwt.claim.sub', '33333333-3333-4333-8333-333333333333', true);
+  req := public.request_ai_provider_activation(
+    'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+    'Fornecedor validado e credencial confirmada.',
+    24
+  );
+  if req is null then raise exception 'request id missing'; end if;
+
+  perform set_config('request.jwt.claim.sub', '11111111-1111-4111-8111-111111111111', true);
+  begin
+    perform * from public.review_ai_provider_activation(req, 'approved', 'Aprovação indevida do próprio pedido.');
+    raise exception 'requester self-review should have been denied';
+  exception when sqlstate '42501' then null;
+  end;
+
+  select * into result from public.review_ai_provider_activation(
+    req, 'approved', 'Fornecedor e credencial verificados. Aprovação autorizada.'
+  );
+  if result.status <> 'approved' then raise exception 'approval state incorrect'; end if;
+
+  select * into result from public.execute_ai_provider_activation(
+    req, 'Confirmação final da activação após aprovação.'
+  );
+  if result.status <> 'active' or result.audit_id is null then
+    raise exception 'activation result incorrect';
+  end if;
+
+  begin
+    perform * from public.execute_ai_provider_activation(
+      req, 'Tentativa de reutilizar o pedido.'
+    );
+    raise exception 'used approval request was executed twice';
+  exception when sqlstate '55000' then null;
+  end;
+end
+$$;
+reset role;
+
+do $$
+begin
+  if (select status from public.ai_providers where id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa') <> 'active' then
+    raise exception 'approved provider was not activated';
+  end if;
+  if (select status from public.ai_provider_approval_requests
+       where requested_by='33333333-3333-4333-8333-333333333333'
+       order by created_at desc limit 1) <> 'executed' then
+    raise exception 'request was not marked executed';
+  end if;
+  if (select count(*) from public.ai_provider_audit_logs
+       where action='provider_activated'
+         and provider_id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa') <> 1 then
+    raise exception 'activation audit row missing or duplicated';
+  end if;
+end
+$$;
+
+-- Rejected requests cannot be executed.
+set role authenticated;
+do $$
+declare req uuid;
+begin
+  perform set_config('request.jwt.claim.sub', '33333333-3333-4333-8333-333333333333', true);
+  req := public.request_ai_provider_activation(
+    'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+    'Solicitação de activação para teste de rejeição.',
+    24
+  );
+  perform set_config('request.jwt.claim.sub', '11111111-1111-4111-8111-111111111111', true);
+  perform * from public.review_ai_provider_activation(
+    req, 'rejected', 'A validação de segurança não foi concluída.'
+  );
+  begin
+    perform * from public.execute_ai_provider_activation(req, 'Não deve executar.');
+    raise exception 'rejected request was executed';
+  exception when sqlstate '55000' then null;
+  end;
+end
+$$;
+reset role;
+
+-- Expired requests are marked expired and cannot be approved.
+do $$
+declare req uuid;
+begin
+  perform set_config('request.jwt.claim.sub', '33333333-3333-4333-8333-333333333333', true);
+  req := public.request_ai_provider_activation(
+    'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+    'Solicitação para validar a expiração.',
+    1
+  );
+  update public.ai_provider_approval_requests
+     set expires_at = now() - interval '1 minute'
+   where id = req;
+  perform set_config('request.jwt.claim.sub', '11111111-1111-4111-8111-111111111111', true);
+  perform * from public.review_ai_provider_activation(
+    req, 'approved', 'Tentativa após expiração.'
+  );
+  if (select status from public.ai_provider_approval_requests where id=req) <> 'expired' then
+    raise exception 'expired request was not marked expired';
+  end if;
+end
+$$;
+
+-- Failed activation audit must roll back both provider status and request execution state.
+create trigger reject_provider_activation_audit
+before insert on public.ai_provider_audit_logs
+for each row
+when (new.action = 'provider_activated')
+execute function public.reject_fixture_audit_insert();
+
+set role authenticated;
+do $$
+declare req uuid;
+begin
+  perform set_config('request.jwt.claim.sub', '33333333-3333-4333-8333-333333333333', true);
+  req := public.request_ai_provider_activation(
+    'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+    'Solicitação para testar rollback da auditoria.',
+    24
+  );
+  perform set_config('request.jwt.claim.sub', '11111111-1111-4111-8111-111111111111', true);
+  perform * from public.review_ai_provider_activation(
+    req, 'approved', 'Aprovado para o teste transaccional.'
+  );
+  begin
+    perform * from public.execute_ai_provider_activation(
+      req, 'Executar e forçar falha de auditoria.'
+    );
+    raise exception 'audit failure was not propagated';
+  exception when sqlstate '23514' then null;
+  end;
+end
+$$;
+reset role;
+
+do $$
+begin
+  if (select status from public.ai_providers where id='bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb') <> 'inactive' then
+    raise exception 'provider activation did not roll back after audit failure';
+  end if;
+  if exists (
+    select 1 from public.ai_provider_approval_requests
+     where provider_id='bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'
+       and status='executed'
+  ) then
+    raise exception 'request execution state did not roll back';
+  end if;
+end
+$$;
