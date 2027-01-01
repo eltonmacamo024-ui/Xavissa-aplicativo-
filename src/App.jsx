@@ -2855,8 +2855,7 @@ function Sistemas() {
       ['assignments', 'ai_admin_agent_assignments'],
       ['approvals', 'ai_admin_approval_requests'],
       ['runs', 'ai_admin_agent_runs'],
-      ['usage', 'ai_admin_usage_logs'],
-      ['providerAudit', 'ai_provider_audit_logs']
+      ['usage', 'ai_admin_usage_logs']
     ];
     const results = await Promise.all(sources.map(async ([key, table]) => {
       try {
@@ -2866,6 +2865,22 @@ function Sistemas() {
         return { key, data: [], error: error?.message || 'Falha na consulta.' };
       }
     }));
+    let auditResult = { data: [], error: '' };
+    if (diagnostics.authenticated && diagnostics.primaryAdmin === true) {
+      try {
+        const { data, error } = await supabase.functions.invoke('ai-admin-', {
+          body: { action: 'get_provider_audit_logs', page: 1, page_size: 100 }
+        });
+        if (error) throw error;
+        if (data?.success !== true || !Array.isArray(data.logs)) {
+          throw new Error(data?.error || 'Resposta de auditoria inválida.');
+        }
+        auditResult = { data: data.logs, error: '' };
+      } catch (error) {
+        auditResult = { data: [], error: error?.message || 'Falha na consulta da auditoria.' };
+      }
+    }
+    results.push({ key: 'providerAudit', data: auditResult.data, error: auditResult.error });
     const data = {};
     const errors = [];
     results.forEach(result => {
@@ -3345,31 +3360,6 @@ function StatusIndicator({ text }) {
 
 function Shell({ session, onExit }) {
   const [open, setOpen] = useState(false);
-  const [tokenCopyStatus, setTokenCopyStatus] = useState('');
-
-  async function copyAccessToken() {
-    try {
-      if (!supabase) throw new Error('Supabase não está configurado.');
-
-      const { data, error } = await supabase.auth.getSession();
-      if (error) throw error;
-
-      const accessToken = data?.session?.access_token;
-      if (!accessToken) {
-        throw new Error('Não existe uma sessão autenticada activa.');
-      }
-
-      if (!navigator.clipboard?.writeText) {
-        throw new Error('Este navegador não permite copiar automaticamente.');
-      }
-
-      await navigator.clipboard.writeText(accessToken);
-      setTokenCopyStatus('Access Token copiado. Não o partilhe com ninguém.');
-    } catch (error) {
-      setTokenCopyStatus(error?.message || 'Não foi possível copiar o token.');
-    }
-  }
-
   const nav = useNavigate();
   const location = useLocation();
 
@@ -3410,23 +3400,6 @@ function Shell({ session, onExit }) {
             <ShieldCheck size={16} />
             Área administrativa
           </span>
-
-          <button className="nav" onClick={copyAccessToken}>
-            <ShieldCheck size={17} />
-            Copiar Access Token (teste)
-          </button>
-
-          {tokenCopyStatus && (
-            <small role="status" aria-live="polite" style={{
-              display: 'block',
-              padding: '6px 10px',
-              color: tokenCopyStatus.startsWith('Access Token copiado') ? '#367343' : '#a43d38',
-              fontSize: '10px',
-              overflowWrap: 'anywhere'
-            }}>
-              {tokenCopyStatus}
-            </small>
-          )}
 
           <button className="nav" onClick={onExit}>
             <LogOut size={17} />
