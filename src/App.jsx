@@ -3005,11 +3005,19 @@ function Sistemas() {
       .map(model => {
         const modelName = String(model.id || '').toLowerCase();
         const providerName = String(provider.provider_name || provider.provider_code || '').toLowerCase();
-        const advanced = /reason|thinking|pro|opus|sonnet|gemini-2\.5|gpt-5/.test(modelName);
+        const advanced = /reason|thinking|pro|opus|sonnet|gemini-2\\.5|gpt-5/.test(modelName);
         const fast = /flash|mini|haiku|nano|fast/.test(modelName);
-        const score = 60 + (advanced && /analis|decis|plane|resolver/.test(text) ? 18 : 0) + (fast && /volume|rápid|rapidez|frequente/.test(text) ? 12 : 0);
-        return { provider, model, score: Math.min(score, 95), contribution: advanced ? 'Maior margem potencial para tarefas de análise e raciocínio complexo.' : fast ? 'Pode favorecer respostas rápidas e tarefas conversacionais frequentes.' : 'Adequado como opção geral de geração de texto e interpretação de instruções.', tasks, providerName };
-      })).sort((x, y) => y.score - x.score);
+        return {
+          provider,
+          model,
+          contribution: advanced
+            ? 'O identificador sugere uma linha orientada a raciocínio mais elaborado; confirme por testes reais.'
+            : fast
+            ? 'O identificador sugere uma variante orientada a velocidade ou menor custo; confirme por testes reais.'
+            : 'Modelo de texto disponível. O identificador, por si só, não comprova adequação funcional.',
+          tasks,
+          providerName
+        };
   })();
   const agentCompatibility = (() => {
     if (!agentForm.modelId || !selectedAgentModel) return { level: 'pending', title: 'Selecção pendente', detail: 'Defina o cargo e a descrição e escolha um modelo de texto consultado.' };
@@ -3319,7 +3327,7 @@ function Sistemas() {
                 <label style={{ display: 'grid', gap: 5 }}>Fornecedor activo<select required style={fieldStyle} value={agentForm.modelProviderId} onChange={e => setAgentForm({ ...agentForm, modelProviderId: e.target.value, modelId: '' })}><option value="">Seleccionar fornecedor</option>{(remoteAi.data?.providers || []).filter(provider => String(provider.status || '').toLowerCase() === 'active').map(provider => <option key={provider.id} value={provider.id}>{provider.provider_name || provider.provider_code}</option>)}</select></label>
                 {agentForm.modelProviderId && <small style={{ color: '#cbd5e1' }}>{modelLookups[agentForm.modelProviderId]?.models?.length ? 'Modelos consultados disponíveis para este fornecedor.' : 'Consulte primeiro o catálogo deste fornecedor no módulo Modelos.'}</small>}
                 <label style={{ display: 'grid', gap: 5 }}>Modelo de IA<select required style={fieldStyle} value={agentForm.modelId} onChange={e => setAgentForm({ ...agentForm, modelId: e.target.value })}><option value="">Seleccionar modelo</option>{(modelLookups[agentForm.modelProviderId]?.models || []).filter(model => classifyModel(model.id, model) === 'text').map(model => <option key={model.id} value={model.id}>{model.id}</option>)}</select></label>
-                {agentRecommendations.length > 0 && <div style={{ display: 'grid', gap: 7 }}><strong style={{ color: '#86efac' }}>Recomendações para esta função</strong>{agentRecommendations.slice(0,8).map(item => <button key={item.provider.id + item.model.id} type="button" onClick={() => setAgentForm(current => ({ ...current, modelProviderId: item.provider.id, modelId: item.model.id }))} style={{ ...lightButton, textAlign: 'left', display: 'grid', gap: 4 }}><strong>{item.provider.provider_name || item.provider.provider_code} · {item.model.id}</strong><span style={{ color: '#86efac', fontSize: 12 }}>Adequação indicativa: {item.score}/100</span><span style={{ color: '#cbd5e1', fontSize: 12 }}>{item.contribution}</span></button>)}</div>}
+                {agentRecommendations.length > 0 && <div style={{ display: 'grid', gap: 7 }}><strong style={{ color: '#86efac' }}>Recomendações para esta função</strong>{agentRecommendations.slice(0,8).map(item => <button key={item.provider.id + item.model.id} type="button" onClick={() => setAgentForm(current => ({ ...current, modelProviderId: item.provider.id, modelId: item.model.id }))} style={{ ...lightButton, textAlign: 'left', display: 'grid', gap: 4 }}><strong>{item.provider.provider_name || item.provider.provider_code} · {item.model.id}</strong><span style={{ color: '#86efac', fontSize: 12 }}>Sugestão heurística, não pontuação de compatibilidade</span><span style={{ color: '#cbd5e1', fontSize: 12 }}>{item.contribution}</span></button>)}</div>}
                 {agentForm.modelId && <div style={{ padding: 10, borderRadius: 8, background: '#102039', border: agentCompatibility.level === 'compatible' ? '1px solid #16a34a' : '1px solid #d97706' }}><strong>{agentCompatibility.title}</strong><p style={{ margin: '5px 0 0', color: '#cbd5e1', fontSize: 12, lineHeight: 1.5 }}>{agentCompatibility.detail}</p></div>}
               </section>
               <section style={{ display: 'grid', gap: 7, padding: 12, border: '1px solid #40536b', borderRadius: 10, background: '#0b1d33' }}><strong style={{ color: '#86efac' }}>Prompt profissional gerado automaticamente</strong><pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', margin: 0, padding: 10, borderRadius: 8, background: '#102039', color: '#e2e8f0', fontSize: 12, lineHeight: 1.5 }}>{generatedAgentPrompt}</pre></section>
