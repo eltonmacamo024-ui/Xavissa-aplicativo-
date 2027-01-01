@@ -2587,6 +2587,7 @@ function Sistemas() {
   const [providerNotice, setProviderNotice] = useState({ type: '', message: '' });
   const [providerActivationReasons, setProviderActivationReasons] = useState({});
   const [providerApprovalBusyId, setProviderApprovalBusyId] = useState(null);
+  const [providerApprovalDialog, setProviderApprovalDialog] = useState({ open: false, request: null, mode: '', reason: '' });
   const [modelLookups, setModelLookups] = useState({});
   const [modelSearch, setModelSearch] = useState('');
   const [modelCategory, setModelCategory] = useState('all');
@@ -2688,33 +2689,58 @@ function Sistemas() {
     } catch (error) { setProviderNotice({ type: 'error', message: error?.message || 'Não foi possível solicitar a activação.' }); }
     finally { setProviderApprovalBusyId(null); }
   };
-  const reviewProviderActivation = async (request, decision) => {
-    const reason = window.prompt(decision === 'approved' ? 'Justificação da aprovação:' : 'Justificação da rejeição:');
-    if (reason === null) return;
+  const openProviderApprovalDialog = (request, mode) => {
+    setProviderApprovalDialog({ open: true, request, mode, reason: '' });
+    setProviderNotice({ type: '', message: '' });
+  };
+  const closeProviderApprovalDialog = () => {
+    if (providerApprovalBusyId) return;
+    setProviderApprovalDialog({ open: false, request: null, mode: '', reason: '' });
+  };
+  const submitProviderApprovalDialog = async event => {
+    event?.preventDefault?.();
+    const { request, mode, reason } = providerApprovalDialog;
+    const cleanReason = reason.trim();
+    if (!request || !['approve', 'reject', 'execute'].includes(mode)) return;
     try {
       requirePrimaryAdmin();
-      if (request.requested_by === remoteAi.diagnostics?.userId) throw new Error('Não pode decidir o próprio pedido.');
-      if (reason.trim().length < 5 || reason.trim().length > 2000) throw new Error('A justificação deve ter entre 5 e 2000 caracteres.');
+      if (mode !== 'execute' && request.requested_by === remoteAi.diagnostics?.userId) {
+        throw new Error('Não pode decidir o próprio pedido.');
+      }
+      if (cleanReason.length < 5 || cleanReason.length > 2000) {
+        throw new Error('A justificação deve ter entre 5 e 2000 caracteres.');
+      }
       setProviderApprovalBusyId(request.provider_id);
-      await invokeAiAdmin({ action: 'review_provider_activation', request_id: request.id, decision, reason: reason.trim() });
+      if (mode === 'execute') {
+        await invokeAiAdmin({ action: 'execute_provider_activation', request_id: request.id, reason: cleanReason });
+      } else {
+        await invokeAiAdmin({
+          action: 'review_provider_activation',
+          request_id: request.id,
+          decision: mode === 'approve' ? 'approved' : 'rejected',
+          reason: cleanReason
+        });
+      }
       await loadRemoteAi();
-      setProviderNotice({ type: 'success', message: decision === 'approved' ? 'Pedido aprovado. Falta a execução confirmada.' : 'Pedido rejeitado e auditado.' });
-    } catch (error) { setProviderNotice({ type: 'error', message: error?.message || 'Não foi possível decidir o pedido.' }); }
-    finally { setProviderApprovalBusyId(null); }
+      setProviderNotice({
+        type: 'success',
+        message: mode === 'execute'
+          ? 'Fornecedor activado. Execução e auditoria confirmadas.'
+          : mode === 'approve'
+            ? 'Pedido aprovado. Falta a execução confirmada.'
+            : 'Pedido rejeitado e auditado.'
+      });
+      setProviderApprovalDialog({ open: false, request: null, mode: '', reason: '' });
+    } catch (error) {
+      setProviderNotice({ type: 'error', message: error?.message || 'Não foi possível concluir a operação.' });
+    } finally {
+      setProviderApprovalBusyId(null);
+    }
   };
-  const executeProviderActivation = async request => {
-    const reason = window.prompt('Justificação para executar a activação aprovada:');
-    if (reason === null) return;
-    try {
-      requirePrimaryAdmin();
-      if (reason.trim().length < 5 || reason.trim().length > 2000) throw new Error('A justificação deve ter entre 5 e 2000 caracteres.');
-      setProviderApprovalBusyId(request.provider_id);
-      await invokeAiAdmin({ action: 'execute_provider_activation', request_id: request.id, reason: reason.trim() });
-      await loadRemoteAi();
-      setProviderNotice({ type: 'success', message: 'Fornecedor activado. Execução e auditoria confirmadas.' });
-    } catch (error) { setProviderNotice({ type: 'error', message: error?.message || 'Não foi possível executar a activação.' }); }
-    finally { setProviderApprovalBusyId(null); }
+  const reviewProviderActivation = (request, decision) => {
+    openProviderApprovalDialog(request, decision === 'approved' ? 'approve' : 'reject');
   };
+  const executeProviderActivation = request => openProviderApprovalDialog(request, 'execute');
   const changeProviderStatus = async provider => {
     if (!provider?.id) return;
     try {
@@ -3219,6 +3245,29 @@ function Sistemas() {
                   </div>
                   <button type="button" style={primaryButton} onClick={openProviderCreate}>+ Registar fornecedor</button>
                   </div>
+                  {providerApprovalDialog.open && <div role="presentation" onClick={closeProviderApprovalDialog} style={{ position: 'fixed', inset: 0, zIndex: 1000, display: 'grid', placeItems: 'center', padding: 18, background: 'rgba(2, 6, 23, 0.78)' }}>
+                    <section role="dialog" aria-modal="true" aria-labelledby="provider-approval-dialog-title" onClick={event => event.stopPropagation()} style={{ width: 'min(100%, 520px)', display: 'grid', gap: 12, padding: 18, border: '1px solid #64748b', borderRadius: 14, background: '#0b1a2d', color: '#f8fafc', boxShadow: '0 20px 60px rgba(0,0,0,.45)' }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, alignItems: 'center' }}>
+                        <strong id="provider-approval-dialog-title">{providerApprovalDialog.mode === 'execute' ? 'Confirmar execução da activação' : providerApprovalDialog.mode === 'approve' ? 'Aprovar pedido de activação' : 'Rejeitar pedido de activação'}</strong>
+                        <button type="button" style={lightButton} disabled={!!providerApprovalBusyId} onClick={closeProviderApprovalDialog}>Fechar</button>
+                      </div>
+                      <p style={{ margin: 0, color: '#cbd5e1', fontSize: 13, lineHeight: 1.5 }}>
+                        Fornecedor: <strong>{(remoteAi.data.providers || []).find(item => item.id === providerApprovalDialog.request?.provider_id)?.provider_name || providerApprovalDialog.request?.provider_id || 'N/D'}</strong>
+                        <br />Pedido: {providerApprovalDialog.request?.id || 'N/D'}
+                      </p>
+                      <label style={{ display: 'grid', gap: 6, color: '#e2e8f0', fontSize: 13 }}>
+                        Justificação obrigatória
+                        <textarea autoFocus required minLength={5} maxLength={2000} rows={5} value={providerApprovalDialog.reason} disabled={!!providerApprovalBusyId} onChange={event => setProviderApprovalDialog(current => ({ ...current, reason: event.target.value }))} placeholder="Registe os motivos e a fundamentação da decisão..." style={{ ...fieldStyle, minHeight: 110, resize: 'vertical' }} />
+                        <small style={{ color: '#94a3b8' }}>{providerApprovalDialog.reason.trim().length}/2000 caracteres · mínimo 5</small>
+                      </label>
+                      <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, flexWrap: 'wrap' }}>
+                        <button type="button" style={lightButton} disabled={!!providerApprovalBusyId} onClick={closeProviderApprovalDialog}>Cancelar</button>
+                        <button type="button" style={primaryButton} disabled={!!providerApprovalBusyId || providerApprovalDialog.reason.trim().length < 5 || providerApprovalDialog.reason.trim().length > 2000} onClick={submitProviderApprovalDialog}>
+                          {providerApprovalBusyId ? 'A processar...' : providerApprovalDialog.mode === 'execute' ? 'Confirmar e executar' : providerApprovalDialog.mode === 'approve' ? 'Confirmar aprovação' : 'Confirmar rejeição'}
+                        </button>
+                      </div>
+                    </section>
+                  </div>}
                   {providerNotice.message && <div role="status" style={{ padding: 10, borderRadius: 8, border: providerNotice.type === 'error' ? '1px solid #d97706' : '1px solid #16a34a', color: providerNotice.type === 'error' ? '#fbbf24' : '#86efac', background: '#102039' }}>{providerNotice.message}</div>}
                   {providerFormOpen && <form onSubmit={saveProvider} style={{ display: 'grid', gap: 9, padding: 13, border: '1px solid #22c55e', borderRadius: 10, background: '#0b1a2d' }}>
                     <strong>{providerEditingId ? 'Editar fornecedor' : 'Novo fornecedor'}</strong>
