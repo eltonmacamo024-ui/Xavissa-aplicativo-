@@ -417,7 +417,7 @@ $$;
 
 -- The requester must not execute their own request, even after another primary admin approves it.
 set role authenticated;
-do $
+do $$
 declare req uuid;
 begin
   perform set_config('request.jwt.claim.sub', '33333333-3333-4333-8333-333333333333', true);
@@ -443,11 +443,11 @@ begin
     req, 'Execução por administrador diferente do solicitante.'
   );
 end
-$;
+$$;
 reset role;
 
 -- Expiry transition must create an audit record as well as mark the request expired.
-do $
+do $$
 declare req uuid; before_count integer; after_count integer;
 begin
   perform set_config('request.jwt.claim.sub', '33333333-3333-4333-8333-333333333333', true);
@@ -473,7 +473,7 @@ begin
     raise exception 'expiry transition audit record missing or duplicated';
   end if;
 end
-$;
+$$;
 
 -- Failed activation audit must roll back both provider status and request execution state.
 create trigger reject_provider_activation_audit
