@@ -2549,6 +2549,10 @@ function AdministracaoPrincipal() {
 }
 /* CENTRO ADMINISTRATIVO DE SISTEMAS */
 function AiSubmitterManagement() {
+  const cardBase = { borderRadius: 16, padding: 18, minWidth: 0, boxSizing: 'border-box', background: '#081326', color: '#f8fafc' };
+  const fieldStyle = { width: '100%', boxSizing: 'border-box', padding: 11, border: '1px solid #64748b', borderRadius: 9, font: 'inherit', background: '#0f1e33', color: '#f8fafc' };
+  const lightButton = { border: '1px solid #475569', borderRadius: 10, padding: '10px 13px', background: '#12213a', color: '#f8fafc', fontWeight: 700, cursor: 'pointer', font: 'inherit' };
+  const primaryButton = { ...lightButton, background: '#14532d', border: '1px solid #22c55e' };
   const [rows, setRows] = useState([]);
   const [userId, setUserId] = useState('');
   const [reason, setReason] = useState('');
