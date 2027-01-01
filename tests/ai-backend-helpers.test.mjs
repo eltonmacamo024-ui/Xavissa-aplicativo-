@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { buildInferenceRequest, parseInferenceResponse } from "../backend/source/inference-protocol.mjs";
 import { buildModelPageUrl, getNextModelPageCursor, fetchAllModelPages } from "../backend/source/model-pagination.mjs";
 import { isAllowedOrigin, validProviderBaseUrl, validIntegrationType, validUuid, validSecret } from "../backend/source/policy.mjs";
-import { writeInferenceAudit } from "../backend/source/audit.mjs";
+import { writeInferenceAudit, writeInferenceAuditRequired } from "../backend/source/audit.mjs";
 import { deleteVaultSecretBestEffort } from "../backend/source/vault-operations.mjs";
 
 test("inference request uses fixed provider endpoints and provider-specific authentication", () => {
@@ -66,4 +66,22 @@ test("audit and Vault cleanup report failures without throwing", async () => {
   assert.equal(failedCleanup, false);
   const successfulCleanup = await deleteVaultSecretBestEffort({ rpc: async () => ({ error: null }) }, "secret-id", { error() {} });
   assert.equal(successfulCleanup, true);
+});
+
+
+test("required inference audit fails closed when persistence fails", async () => {
+  const failingClient = {
+    from: () => ({ insert: async () => ({ error: { message: "offline" } }) }),
+  };
+  await assert.rejects(
+    writeInferenceAuditRequired(failingClient, {}, { error() {} }),
+    /Não foi possível registar a intenção/,
+  );
+  const successfulClient = {
+    from: () => ({ insert: async () => ({ error: null }) }),
+  };
+  assert.deepEqual(
+    await writeInferenceAuditRequired(successfulClient, {}, { error() {} }),
+    { recorded: true },
+  );
 });
