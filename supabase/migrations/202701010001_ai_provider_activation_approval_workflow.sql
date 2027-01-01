@@ -143,7 +143,8 @@ begin
     update public.ai_provider_approval_requests
        set status = 'expired', updated_at = v_now
      where id = p_request_id;
-    raise exception 'Approval request has expired' using errcode = '55000';
+    return query select p_request_id, 'expired'::text, v_now;
+    return;
   end if;
   if v_request.requested_by = auth.uid() then
     raise exception 'The requester cannot approve or reject their own request' using errcode = '42501';
