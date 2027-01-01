@@ -2854,6 +2854,8 @@ function Sistemas() {
       ['providers', 'ai_providers'],
       ['models', 'ai_models'],
       ['agents', 'ai_admin_agents'],
+      ['products', 'products'],
+      ['companies', 'companies'],
       ['tools', 'ai_admin_tools'],
       ['agentTools', 'ai_admin_agent_tools'],
       ['assignments', 'ai_admin_agent_assignments'],
@@ -3322,6 +3324,24 @@ function Sistemas() {
                 <small style={{ color: '#94a3b8' }}>Leitura apenas. Esta vista não altera nem activa o agente.</small>
               </article>)}
             </div> : <p style={{ color: '#cbd5e1', fontSize: 13, margin: '0 0 16px' }}>Não foram encontrados registos remotos na tabela ai_admin_agents, ou a consulta não está autorizada.</p>}
+            <section style={{ margin: '18px 0 16px', padding: 14, border: '1px solid #475569', borderRadius: 12, background: '#0b1d33' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                <h3 style={{ margin: 0 }}>Catálogo de produtos · consulta</h3>
+                <small style={{ color: '#94a3b8' }}>{(remoteAi.data?.products || []).length} registo(s) visíveis</small>
+              </div>
+              {(remoteAi.data?.products || []).length ? <div style={{ display: 'grid', gap: 8, marginTop: 10 }}>
+                {(remoteAi.data?.products || []).map(product => {
+                  const company = (remoteAi.data?.companies || []).find(item => item.id === product.company_id);
+                  return <article key={product.id} style={{ padding: 10, border: '1px solid #40536b', borderRadius: 9, background: '#102039' }}>
+                    <strong>{product.name || 'Produto sem nome'}</strong>
+                    <small style={{ display: 'block', color: '#cbd5e1', marginTop: 3 }}>Código: {product.code || 'não definido'} · Stock: {Number.isFinite(Number(product.stock)) ? product.stock : 'não disponível'}</small>
+                    <small style={{ display: 'block', color: '#cbd5e1', marginTop: 3 }}>Empresa: {company?.name || product.company_id || 'não associada'} · Estado da empresa: {company?.status || 'não confirmado'}</small>
+                    <small style={{ display: 'block', color: '#fbbf24', marginTop: 5 }}>Consulta apenas. A tabela products não possui estado próprio de activação; este registo ainda não pode ser associado a um agente.</small>
+                  </article>;
+                })}
+              </div> : <p style={{ color: '#cbd5e1', fontSize: 13, margin: '10px 0 0' }}>Não existem produtos visíveis nesta sessão ou a consulta foi limitada pelas políticas de acesso. Nenhum produto foi criado ou alterado.</p>}
+              <p style={{ color: '#94a3b8', fontSize: 11, margin: '10px 0 0' }}>A associação fica bloqueada até existir uma regra verificável de produto activo e uma relação contratual aprovada com o agente.</p>
+            </section>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap', margin: '18px 0 12px' }}><h3 style={{ margin: 0 }}>Propostas locais</h3><button type="button" style={primaryButton} onClick={openNewAgent}>+ Preparar proposta</button></div>
             {agents.length ? <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: 10 }}>
               {agents.map(agent => <button type="button" key={agent.id} onClick={() => go({ type: 'agent', agentId: agent.id })} style={{ ...cardBase, border: greenBorder, textAlign: 'left', cursor: 'pointer' }}><strong>{agent.name}</strong><small style={{ color: '#cbd5e1' }}>{agent.subtitle}</small><small style={{ color: '#86efac' }}>Rascunho local, não aprovado</small></button>)}
