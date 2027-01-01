@@ -3155,28 +3155,34 @@ function Sistemas() {
     'ESCALONAMENTO: quando faltar informação, capacidade técnica ou autorização, explicar a limitação e encaminhar o caso para um responsável humano.',
     'SEGURANÇA: respeitar confidencialidade, privilégios mínimos, registos de auditoria e instruções do sistema. As permissões concretas serão definidas no contrato e nas associações aprovadas.'
   ].join('\n\n');
-  const saveAgent = event => {
+  const saveAgent = async event => {
     event.preventDefault();
-    if (!agentForm.name.trim() || !agentForm.subtitle.trim() || !agentForm.description.trim()) {
-      setNotice('Preencha o nome, a especialidade e a descrição funcional do agente.');
-      return;
-    }
-    if (!selectedAgentProvider || !selectedAgentModel) {
-      setNotice('Seleccione um fornecedor e um modelo consultado no módulo Modelos.');
-      return;
-    }
-    if (agentCompatibility.level === 'incompatible') {
-      setNotice('O modelo seleccionado não apresenta capacidade identificada para este cargo. Escolha outro modelo.');
-      return;
-    }
-    const next = editingAgentId
-      ? agents.map(agent => agent.id === editingAgentId ? { ...agent, ...agentForm, generatedPrompt: generatedAgentPrompt, compatibility: agentCompatibility, name: agentForm.name.trim() } : agent)
-      : [...agents, { id: `proposal-${Date.now()}`, ...agentForm, generatedPrompt: generatedAgentPrompt, compatibility: agentCompatibility, name: agentForm.name.trim(), products: [], active: false, system: false }];
-    persistAgents(next);
-    setAgentFormOpen(false);
-    setNotice('Proposta local guardada com modelo seleccionado e instruções geradas. Ainda não é um agente oficial nem pode executar tarefas.');
+    if (!agentForm.name.trim() || !agentForm.subtitle.trim() || !agentForm.description.trim()) return setNotice('Preencha nome, especialidade e descrição funcional.');
+    if (!selectedAgentProvider || !selectedAgentModel || agentCompatibility.level !== 'compatible') return setNotice('Seleccione um fornecedor e modelo de texto activo e compatível.');
+    const slug = agentForm.name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '').slice(0, 55);
+    const agentCode = /^[a-z]/.test(slug) ? slug : 'agente_' + slug;
+    const splitCodes = value => value.split(',').map(item => item.trim()).filter(Boolean);
+    const departments = splitCodes(agentForm.departmentCodes || '');
+    const functions = splitCodes(agentForm.functionCodes || '');
+    const tasks = splitCodes(agentForm.taskCodes || '');
+    if (!departments.length || !functions.length || !tasks.length) return setNotice('Indique pelo menos um departamento, uma função e uma tarefa, separados por vírgulas.');
+    setProviderBusy(true); setNotice('');
+    try {
+      const { data, error } = await supabase.rpc('submit_ai_admin_agent_registration', { p_registration: {
+        name: agentForm.name.trim(), agent_code: agentCode, specialty: agentForm.subtitle.trim(),
+        description: agentForm.description.trim(), instructions: generatedAgentPrompt, generated_prompt: generatedAgentPrompt,
+        model_id: agentForm.modelId, risk_level: 'moderate', department_codes: departments,
+        function_codes: functions, task_codes: tasks, product_ids: []
+      }});
+      if (error) throw error;
+      if (data?.success !== true || !data?.approval_request_id) throw new Error('O servidor não confirmou o cadastro oficial.');
+      setAgentFormOpen(false);
+      setNotice('Cadastro oficial submetido. Pedido: ' + data.approval_request_id + '. Estado: pendente de validação. O agente não está activo e não pode executar tarefas.');
+      await loadRemoteAi();
+    } catch (error) { setNotice('Falha no cadastro oficial: ' + (error?.message || 'erro desconhecido')); }
+    finally { setProviderBusy(false); }
   };
-  const toggleAssociation = (agentId, productId) => persistAgents(agents.map(agent => agent.id === agentId ? { ...agent, products: (agent.products || []).includes(productId) ? agent.products.filter(id => id !== productId) : [...(agent.products || []), productId] } : agent));
+    const toggleAssociation = (agentId, productId) => persistAgents(agents.map(agent => agent.id === agentId ? { ...agent, products: (agent.products || []).includes(productId) ? agent.products.filter(id => id !== productId) : [...(agent.products || []), productId] } : agent));
   const WindowHeader = ({ title, subtitle }) => (
     <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12, justifyContent: 'space-between', flexWrap: 'wrap', marginBottom: 18 }}>
       <div style={{ minWidth: 0 }}>
@@ -3449,10 +3455,13 @@ function Sistemas() {
               {agents.map(agent => <button type="button" key={agent.id} onClick={() => go({ type: 'agent', agentId: agent.id })} style={{ ...cardBase, border: greenBorder, textAlign: 'left', cursor: 'pointer' }}><strong>{agent.name}</strong><small style={{ color: '#cbd5e1' }}>{agent.subtitle}</small><small style={{ color: '#86efac' }}>Rascunho local, não aprovado</small></button>)}
             </div> : <div style={{ padding: 14, border: '1px dashed #64748b', borderRadius: 10, color: '#cbd5e1' }}>Ainda não existem agentes oficiais registados. Os agentes demonstrativos foram retirados. As propostas locais só serão abertas neste painel e não representam agentes oficiais.</div>}
             {agentFormOpen && <form onSubmit={saveAgent} style={{ ...cardBase, marginTop: 14, border: greenBorder, display: 'grid', gap: 12 }}>
-              <div><p style={{ margin: '0 0 6px', color: '#86efac', fontSize: 11, fontWeight: 800, letterSpacing: 1.3 }}>CONFIGURAÇÃO DO AGENTE</p><h2 style={{ margin: '0 0 6px', color: '#fff' }}>{editingAgentId ? 'Editar proposta de agente' : 'Criar proposta de agente'}</h2><p style={{ margin: 0, color: '#cbd5e1' }}>A proposta fica local neste navegador. Não cria nem activa um agente oficial.</p></div>
+              <div><p style={{ margin: '0 0 6px', color: '#86efac', fontSize: 11, fontWeight: 800, letterSpacing: 1.3 }}>CONFIGURAÇÃO DO AGENTE</p><h2 style={{ margin: '0 0 6px', color: '#fff' }}>{editingAgentId ? 'Editar proposta de agente' : 'Criar proposta de agente'}</h2><p style={{ margin: 0, color: '#cbd5e1' }}>O cadastro será gravado no Supabase e enviado para validação do Administrador Principal. Não activa nem autoriza execução.</p></div>
               <label style={{ display: 'grid', gap: 6 }}>Nome do agente<input required maxLength={120} style={fieldStyle} value={agentForm.name} onChange={e => setAgentForm({ ...agentForm, name: e.target.value })} placeholder="Ex.: Assistente Comercial" /></label>
               <label style={{ display: 'grid', gap: 6 }}>Cargo / especialidade<input required maxLength={160} style={fieldStyle} value={agentForm.subtitle} onChange={e => setAgentForm({ ...agentForm, subtitle: e.target.value })} placeholder="Ex.: Atendimento e apoio comercial" /></label>
               <label style={{ display: 'grid', gap: 6 }}>Descrição funcional<textarea required rows={4} maxLength={3000} style={fieldStyle} value={agentForm.description} onChange={e => setAgentForm({ ...agentForm, description: e.target.value })} placeholder="Descreva missão, tarefas, público, decisões permitidas e limites." /></label>
+              <label style={{ display: 'grid', gap: 6 }}>Departamentos responsáveis (códigos separados por vírgulas)<input required style={fieldStyle} value={agentForm.departmentCodes || ''} onChange={e => setAgentForm({ ...agentForm, departmentCodes: e.target.value })} placeholder="ex.: comercial, atendimento" /></label>
+              <label style={{ display: 'grid', gap: 6 }}>Funções propostas (separadas por vírgulas)<input required style={fieldStyle} value={agentForm.functionCodes || ''} onChange={e => setAgentForm({ ...agentForm, functionCodes: e.target.value })} placeholder="ex.: responder_clientes, consultar_catalogo" /></label>
+              <label style={{ display: 'grid', gap: 6 }}>Tarefas propostas (separadas por vírgulas)<textarea required rows={3} style={fieldStyle} value={agentForm.taskCodes || ''} onChange={e => setAgentForm({ ...agentForm, taskCodes: e.target.value })} placeholder="ex.: responder_perguntas, preparar_propostas" /></label>
               <section style={{ display: 'grid', gap: 8, padding: 12, border: '1px solid #40536b', borderRadius: 10, background: '#0b1d33' }}>
                 <strong style={{ color: '#86efac' }}>Fornecedor e modelo recomendados</strong>
                 <p style={{ margin: 0, color: '#cbd5e1', fontSize: 12 }}>As recomendações consideram fornecedores activos e modelos de texto efectivamente consultados no módulo Modelos. A compatibilidade funcional é indicativa e deve ser confirmada por teste real.</p>
@@ -3465,7 +3474,7 @@ function Sistemas() {
               </section>
               <section style={{ display: 'grid', gap: 7, padding: 12, border: '1px solid #40536b', borderRadius: 10, background: '#0b1d33' }}><strong style={{ color: '#86efac' }}>Prompt profissional gerado automaticamente</strong><pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', margin: 0, padding: 10, borderRadius: 8, background: '#102039', color: '#e2e8f0', fontSize: 12, lineHeight: 1.5 }}>{generatedAgentPrompt}</pre></section>
               <div style={{ padding: 10, border: '1px dashed #64748b', borderRadius: 9, color: '#cbd5e1', fontSize: 12 }}>Produtos só serão associados na etapa contratual, usando produtos oficiais existentes e activos.</div>
-              <div style={{ display: 'flex', gap: 9, flexWrap: 'wrap' }}><button type="submit" style={primaryButton}>Guardar proposta local</button><button type="button" style={lightButton} onClick={() => setAgentFormOpen(false)}>Fechar cadastro</button></div>
+              <div style={{ display: 'flex', gap: 9, flexWrap: 'wrap' }}><button type="submit" style={primaryButton}>Submeter cadastro oficial</button><button type="button" style={lightButton} onClick={() => setAgentFormOpen(false)}>Fechar cadastro</button></div>
             </form>}
           </> : null}
           {screen.type === 'aiFeature' && screen.featureId === 'associations' ? <div style={{ marginTop: 15, padding: 14, border: '1px dashed #64748b', borderRadius: 10, color: '#cbd5e1' }}>Ainda não existem associações oficiais. As associações só poderão ser criadas entre agentes aprovados e produtos ou módulos registados no catálogo oficial.</div> : null}
@@ -3477,7 +3486,7 @@ function Sistemas() {
       )}
 
       {notice && <div role="status" style={{ padding: 12, borderRadius: 9, background: '#102d22', border: greenBorder, color: '#bbf7d0' }}>{notice}</div>}
-      <p style={{ color: '#94a3b8', fontSize: 11, margin: 0 }}>A leitura administrativa do Supabase está preparada nesta versão. Não existem agentes nem produtos demonstrativos. As propostas guardadas neste navegador permanecem separadas dos registos remotos. O cadastro oficial, as associações, contratos, aprovações e activações dependem de implementação e validação próprias. Esta fase não executa INSERT, UPDATE, DELETE, operações Vault, aprovações, publicações nem execuções de agentes.</p>
+      <p style={{ color: '#94a3b8', fontSize: 11, margin: 0 }}>O cadastro oficial é persistido no Supabase como rascunho pendente de aprovação. Nenhuma proposta concede autorização de execução ou activação. As associações de produtos e o contrato são concluídos apenas na etapa contratual aprovada.</p>
     </section>
   );
 }
