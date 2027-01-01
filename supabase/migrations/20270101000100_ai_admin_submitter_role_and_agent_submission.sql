@@ -25,8 +25,12 @@ create policy ai_admin_submitters_select_authorized
     or public.is_primary_admin()
   );
 
-revoke insert, update, delete on public.ai_admin_submitters
-  from anon, authenticated;
+-- Explicit least-privilege table grants. RLS further limits SELECT
+-- to the submitter's own row or the Primary Administrator.
+revoke all on table public.ai_admin_submitters
+  from public, anon, authenticated;
+grant select on table public.ai_admin_submitters
+  to authenticated;
 
 create or replace function public.grant_ai_admin_submitter(
   p_user_id uuid,
