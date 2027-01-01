@@ -4740,10 +4740,7 @@ function AiSubmitterPortal({ session, onExit }) {
     async function loadModels() {
       try {
         const { data, error } = await supabase
-          .from('ai_models')
-          .select('id,model_code,model_name,provider_id,status')
-          .eq('status', 'active')
-          .order('model_name');
+          .rpc('list_active_ai_models_for_submitter');
         if (error) throw error;
         if (active) setModels(data || []);
       } catch (error) {
