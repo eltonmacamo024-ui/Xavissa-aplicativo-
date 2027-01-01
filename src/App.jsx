@@ -2704,8 +2704,8 @@ function Sistemas() {
     if (!request || !['approve', 'reject', 'execute'].includes(mode)) return;
     try {
       requirePrimaryAdmin();
-      if (mode !== 'execute' && request.requested_by === remoteAi.diagnostics?.userId) {
-        throw new Error('Não pode decidir o próprio pedido.');
+      if (request.requested_by === remoteAi.diagnostics?.userId) {
+        throw new Error(mode === 'execute' ? 'O solicitante não pode executar o próprio pedido.' : 'Não pode decidir o próprio pedido.');
       }
       if (cleanReason.length < 5 || cleanReason.length > 2000) {
         throw new Error('A justificação deve ter entre 5 e 2000 caracteres.');
@@ -3245,7 +3245,7 @@ function Sistemas() {
                   </div>
                   <button type="button" style={primaryButton} onClick={openProviderCreate}>+ Registar fornecedor</button>
                   </div>
-                  {providerApprovalDialog.open && <div role="presentation" onClick={closeProviderApprovalDialog} style={{ position: 'fixed', inset: 0, zIndex: 1000, display: 'grid', placeItems: 'center', padding: 18, background: 'rgba(2, 6, 23, 0.78)' }}>
+                  {providerApprovalDialog.open && <div role="presentation" onClick={closeProviderApprovalDialog} onKeyDown={event => { if (event.key === 'Escape') closeProviderApprovalDialog(); }} style={{ position: 'fixed', inset: 0, zIndex: 1000, display: 'grid', placeItems: 'center', padding: 18, background: 'rgba(2, 6, 23, 0.78)' }}>
                     <section role="dialog" aria-modal="true" aria-labelledby="provider-approval-dialog-title" onClick={event => event.stopPropagation()} style={{ width: 'min(100%, 520px)', display: 'grid', gap: 12, padding: 18, border: '1px solid #64748b', borderRadius: 14, background: '#0b1a2d', color: '#f8fafc', boxShadow: '0 20px 60px rgba(0,0,0,.45)' }}>
                       <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, alignItems: 'center' }}>
                         <strong id="provider-approval-dialog-title">{providerApprovalDialog.mode === 'execute' ? 'Confirmar execução da activação' : providerApprovalDialog.mode === 'approve' ? 'Aprovar pedido de activação' : 'Rejeitar pedido de activação'}</strong>
@@ -3289,7 +3289,7 @@ function Sistemas() {
                          <button type="button" style={primaryButton} disabled={busy} onClick={() => reviewProviderActivation(request, 'approved')}>Aprovar</button>
                          <button type="button" style={lightButton} disabled={busy} onClick={() => reviewProviderActivation(request, 'rejected')}>Rejeitar</button>
                        </div>}
-                       {request.status === 'approved' && remoteAi.diagnostics?.primaryAdmin === true && <button type="button" style={primaryButton} disabled={busy} onClick={() => executeProviderActivation(request)}>Confirmar e executar activação</button>}
+                       {request.status === 'approved' && remoteAi.diagnostics?.primaryAdmin === true && <button type="button" style={primaryButton} disabled={busy || request.requested_by === remoteAi.diagnostics?.userId} title={request.requested_by === remoteAi.diagnostics?.userId ? 'O solicitante não pode executar o próprio pedido.' : 'Executar activação aprovada'} onClick={() => executeProviderActivation(request)}>{request.requested_by === remoteAi.diagnostics?.userId ? 'Solicitante não pode executar' : 'Confirmar e executar activação'}</button>}
                      </section>;
                    })}
                    (remoteAi.data.providers || []).length === 0 && <div style={{ padding: 14, border: '1px dashed #64748b', borderRadius: 10, color: '#cbd5e1' }}>Ainda não existem fornecedores registados. Use “Registar fornecedor” para adicionar um fornecedor real.</div>}
