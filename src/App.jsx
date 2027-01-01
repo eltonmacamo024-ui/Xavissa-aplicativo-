@@ -2585,6 +2585,8 @@ function Sistemas() {
   const [providerBusy, setProviderBusy] = useState(false);
   const [providerStatusBusyId, setProviderStatusBusyId] = useState(null);
   const [providerNotice, setProviderNotice] = useState({ type: '', message: '' });
+  const [providerActivationReasons, setProviderActivationReasons] = useState({});
+  const [providerApprovalBusyId, setProviderApprovalBusyId] = useState(null);
   const [modelLookups, setModelLookups] = useState({});
   const [modelSearch, setModelSearch] = useState('');
   const [modelCategory, setModelCategory] = useState('all');
@@ -2672,6 +2674,46 @@ function Sistemas() {
     } catch (error) {
       setProviderNotice({ type: 'error', message: error?.message || 'Não foi possível guardar a credencial.' });
     } finally { setProviderBusy(false); }
+  };
+  const requestProviderActivation = async provider => {
+    try {
+      if (!remoteAi.diagnostics?.authenticated || (remoteAi.diagnostics?.primaryAdmin !== true && remoteAi.diagnostics?.platformAdmin !== true)) throw new Error('É necessária uma conta administrativa autorizada.');
+      const reason = String(providerActivationReasons[provider.id] || '').trim();
+      if (reason.length < 5 || reason.length > 2000) throw new Error('A justificação deve ter entre 5 e 2000 caracteres.');
+      setProviderApprovalBusyId(provider.id);
+      const result = await invokeAiAdmin({ action: 'request_provider_activation', provider_id: provider.id, reason, expires_in_hours: 24 });
+      setProviderActivationReasons(current => ({ ...current, [provider.id]: '' }));
+      await loadRemoteAi();
+      setProviderNotice({ type: 'success', message: `Pedido de activação registado. Referência: ${result.request_id || 'confirmada'}.` });
+    } catch (error) { setProviderNotice({ type: 'error', message: error?.message || 'Não foi possível solicitar a activação.' }); }
+    finally { setProviderApprovalBusyId(null); }
+  };
+  const reviewProviderActivation = async (request, decision) => {
+    const reason = window.prompt(decision === 'approved' ? 'Justificação da aprovação:' : 'Justificação da rejeição:');
+    if (reason === null) return;
+    try {
+      requirePrimaryAdmin();
+      if (request.requested_by === remoteAi.diagnostics?.userId) throw new Error('Não pode decidir o próprio pedido.');
+      if (reason.trim().length < 5 || reason.trim().length > 2000) throw new Error('A justificação deve ter entre 5 e 2000 caracteres.');
+      setProviderApprovalBusyId(request.provider_id);
+      await invokeAiAdmin({ action: 'review_provider_activation', request_id: request.id, decision, reason: reason.trim() });
+      await loadRemoteAi();
+      setProviderNotice({ type: 'success', message: decision === 'approved' ? 'Pedido aprovado. Falta a execução confirmada.' : 'Pedido rejeitado e auditado.' });
+    } catch (error) { setProviderNotice({ type: 'error', message: error?.message || 'Não foi possível decidir o pedido.' }); }
+    finally { setProviderApprovalBusyId(null); }
+  };
+  const executeProviderActivation = async request => {
+    const reason = window.prompt('Justificação para executar a activação aprovada:');
+    if (reason === null) return;
+    try {
+      requirePrimaryAdmin();
+      if (reason.trim().length < 5 || reason.trim().length > 2000) throw new Error('A justificação deve ter entre 5 e 2000 caracteres.');
+      setProviderApprovalBusyId(request.provider_id);
+      await invokeAiAdmin({ action: 'execute_provider_activation', request_id: request.id, reason: reason.trim() });
+      await loadRemoteAi();
+      setProviderNotice({ type: 'success', message: 'Fornecedor activado. Execução e auditoria confirmadas.' });
+    } catch (error) { setProviderNotice({ type: 'error', message: error?.message || 'Não foi possível executar a activação.' }); }
+    finally { setProviderApprovalBusyId(null); }
   };
   const changeProviderStatus = async provider => {
     if (!provider?.id) return;
@@ -2854,6 +2896,7 @@ function Sistemas() {
       ['agentTools', 'ai_admin_agent_tools'],
       ['assignments', 'ai_admin_agent_assignments'],
       ['approvals', 'ai_admin_approval_requests'],
+      ['providerApprovals', 'ai_provider_approval_requests'],
       ['runs', 'ai_admin_agent_runs'],
       ['usage', 'ai_admin_usage_logs']
     ];
@@ -3187,14 +3230,32 @@ function Sistemas() {
                     <p style={{ color: '#fbbf24', fontSize: 12, margin: 0 }}>O registo não ativa o fornecedor nem configura modelos. A ativação continua bloqueada até existir aprovação humana válida.</p>
                     <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}><button type="submit" style={primaryButton} disabled={providerBusy}>{providerBusy ? 'A guardar...' : 'Guardar fornecedor'}</button><button type="button" style={lightButton} disabled={providerBusy} onClick={() => setProviderFormOpen(false)}>Cancelar</button></div>
                   </form>}
-                  {(remoteAi.data.providers || []).length === 0 && <div style={{ padding: 14, border: '1px dashed #64748b', borderRadius: 10, color: '#cbd5e1' }}>Ainda não existem fornecedores registados. Use “Registar fornecedor” para adicionar um fornecedor real.</div>}
+                  {(remoteAi.data.providerApprovals || []).filter(item => ['pending', 'approved'].includes(item.status)).map(request => {
+                     const busy = providerApprovalBusyId === request.provider_id;
+                     return <section key={request.id} style={{ display: 'grid', gap: 7, padding: 11, border: '1px solid #64748b', borderRadius: 9, background: '#0b1d33' }}>
+                       <strong>Pedido de activação · {(remoteAi.data.providers || []).find(p => p.id === request.provider_id)?.provider_name || request.provider_id}</strong>
+                       <small style={{ color: '#cbd5e1' }}>Estado: {request.status} · Expira: {request.expires_at ? new Date(request.expires_at).toLocaleString() : 'N/D'}</small>
+                       <small style={{ color: '#cbd5e1' }}>Justificação: {request.request_reason}</small>
+                       {request.status === 'pending' && remoteAi.diagnostics?.primaryAdmin === true && request.requested_by !== remoteAi.diagnostics?.userId && <div style={{ display: 'flex', gap: 7, flexWrap: 'wrap' }}>
+                         <button type="button" style={primaryButton} disabled={busy} onClick={() => reviewProviderActivation(request, 'approved')}>Aprovar</button>
+                         <button type="button" style={lightButton} disabled={busy} onClick={() => reviewProviderActivation(request, 'rejected')}>Rejeitar</button>
+                       </div>}
+                       {request.status === 'approved' && remoteAi.diagnostics?.primaryAdmin === true && <button type="button" style={primaryButton} disabled={busy} onClick={() => executeProviderActivation(request)}>Confirmar e executar activação</button>}
+                     </section>;
+                   })}
+                   (remoteAi.data.providers || []).length === 0 && <div style={{ padding: 14, border: '1px dashed #64748b', borderRadius: 10, color: '#cbd5e1' }}>Ainda não existem fornecedores registados. Use “Registar fornecedor” para adicionar um fornecedor real.</div>}
                   {(remoteAi.data.providers || []).map(provider => {
                     const result = providerTest.results[provider.id];
                     const testing = providerTest.loadingId === provider.id;
                     const credential = providerCredentialStatus[provider.id];
                     return <article key={provider.id} style={{ padding: 13, border: '1px solid #40536b', borderRadius: 10, background: '#102039', display: 'grid', gap: 9 }}>
                       <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}><div><strong>{provider.provider_name || provider.provider_code || 'Fornecedor'}</strong><small style={{ display: 'block', marginTop: 4, color: '#cbd5e1', lineHeight: 1.5 }}>{provider.provider_code} · {provider.integration_type || 'api'} · {provider.status || 'sem estado'}</small><small style={{ display: 'block', color: '#94a3b8', overflowWrap: 'anywhere' }}>{provider.api_base_url || 'Endpoint não definido'}</small></div><div style={{ display: 'flex', gap: 7, flexWrap: 'wrap' }}><button type="button" style={lightButton} onClick={() => openProviderEdit(provider)}>Editar</button><button type="button" title={provider.status === 'active' ? 'Desactivar fornecedor' : 'A activação exige aprovação humana válida e ainda não está disponível.'} style={provider.status === 'active' ? { ...lightButton, borderColor: '#d97706', color: '#fbbf24' } : { ...primaryButton, opacity: 0.55 }} disabled={providerStatusBusyId === provider.id || providerBusy || !remoteAi.diagnostics?.authenticated || remoteAi.diagnostics?.primaryAdmin !== true || provider.status !== 'active'} onClick={() => changeProviderStatus(provider)}>{providerStatusBusyId === provider.id ? 'A actualizar...' : provider.status === 'active' ? 'Desactivar fornecedor' : 'Activação requer aprovação'}</button></div></div>
-                      {provider.description && <p style={{ color: '#cbd5e1', fontSize: 12, margin: 0 }}>{provider.description}</p>}
+                      {provider.status !== 'active' && !((remoteAi.data.providerApprovals || []).some(item => item.provider_id === provider.id && ['pending', 'approved'].includes(item.status) && new Date(item.expires_at).getTime() > Date.now())) && <div style={{ display: 'grid', gap: 6, padding: 10, borderRadius: 8, background: '#0b1d33', border: '1px solid #40536b' }}>
+                         <strong style={{ fontSize: 12 }}>Solicitar activação com aprovação humana</strong>
+                         <textarea rows={2} maxLength={2000} style={fieldStyle} value={providerActivationReasons[provider.id] || ''} onChange={event => setProviderActivationReasons(current => ({ ...current, [provider.id]: event.target.value }))} placeholder="Justifique a necessidade da activação e as verificações realizadas." />
+                         <button type="button" style={primaryButton} disabled={providerApprovalBusyId === provider.id || !remoteAi.diagnostics?.authenticated || (remoteAi.diagnostics?.primaryAdmin !== true && remoteAi.diagnostics?.platformAdmin !== true) || (providerActivationReasons[provider.id] || '').trim().length < 5} onClick={() => requestProviderActivation(provider)}>{providerApprovalBusyId === provider.id ? 'A registar pedido...' : 'Enviar pedido de activação'}</button>
+                       </div>}
+                       {provider.description && <p style={{ color: '#cbd5e1', fontSize: 12, margin: 0 }}>{provider.description}</p>}
                       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}><button type="button" style={lightButton} onClick={() => loadProviderCredentialStatus(provider)}>Verificar credencial</button><button type="button" style={lightButton} disabled={testing} onClick={() => testProviderConnection(provider)}>{testing ? 'A testar...' : `Testar ligação ${provider.provider_name || provider.provider_code || 'fornecedor'}`}</button></div>
                       {credential !== undefined && <div style={{ padding: 10, borderRadius: 8, background: '#0b1a2d', border: '1px solid #40536b' }}><strong style={{ color: credential?.status === 'configured' ? '#86efac' : '#cbd5e1', fontSize: 12 }}>Credencial: {credential?.status || 'não configurada'}</strong><label style={{ display: 'grid', gap: 5, marginTop: 8, color: '#cbd5e1', fontSize: 12 }}> {credential ? 'Nova chave API (substitui a atual)' : 'Chave API'}<input type="password" autoComplete="new-password" spellCheck={false} style={fieldStyle} value={providerCredentialDrafts[provider.id] || ''} onChange={e => setProviderCredentialDrafts(v => ({ ...v, [provider.id]: e.target.value }))} placeholder="Introduza a chave. Nunca será exibida novamente." /></label><button type="button" style={{ ...primaryButton, marginTop: 8 }} disabled={providerBusy || !(providerCredentialDrafts[provider.id] || '').trim()} onClick={() => saveProviderCredential(provider)}>{providerBusy ? 'A guardar...' : credential ? 'Atualizar credencial no Vault' : 'Guardar credencial no Vault'}</button></div>}
                       {result && <div role="status" style={{ padding: 10, borderRadius: 8, background: result.success ? '#123326' : '#3a2617', border: result.success ? '1px solid #16a34a' : '1px solid #d97706', color: '#f8fafc', fontSize: 12, lineHeight: 1.5 }}><strong>{result.success ? 'Ligação confirmada' : 'Teste não confirmado'}</strong><div>{result.message || result.error || 'Sem mensagem adicional.'}</div>{result.connection && <div>Conectividade: {result.connection}</div>}{result.authentication && <div>Autenticação: {result.authentication}</div>}{result.http_status && <div>HTTP: {result.http_status}</div>}</div>}
