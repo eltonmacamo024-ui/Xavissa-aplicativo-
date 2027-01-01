@@ -577,26 +577,43 @@ async function listAvailableModels(
   const timeout = setTimeout(() => controller.abort(), 15000);
 
   try {
-    const apiResponse = await fetch(adapter.modelsUrl, {
-      method: "GET",
-      headers: {
-        ...adapter.authHeaders(apiKey),
-        Accept: "application/json",
+    const catalogue = await fetchAllModelPages({
+      providerCode: adapter.code,
+      modelsUrl: adapter.modelsUrl,
+      maxPages: 10,
+      maxItems: 10000,
+      fetchPage: async (pageUrl: string) => {
+        const apiResponse = await fetch(pageUrl, {
+          method: "GET",
+          headers: {
+            ...adapter.authHeaders(apiKey),
+            Accept: "application/json",
+          },
+          signal: controller.signal,
+          redirect: "error",
+        });
+        if (!apiResponse.ok) {
+          const status = apiResponse.status;
+          await apiResponse.body?.cancel();
+          return { ok: false, status, payload: null };
+        }
+        return {
+          ok: true,
+          status: apiResponse.status,
+          payload: await apiResponse.json(),
+        };
       },
-      signal: controller.signal,
-      redirect: "error",
     });
 
-    if (!apiResponse.ok) {
-      const status = apiResponse.status;
-      await apiResponse.body?.cancel();
+    if ("error" in catalogue) {
+      const status = catalogue.status;
       const message = status === 401
         ? `${adapter.label} rejeitou a credencial.`
         : status === 403
         ? `${adapter.label} recusou o acesso a esta operação.`
         : status === 429
         ? `${adapter.label} aplicou um limite de pedidos ou quota.`
-        : `${adapter.label} devolveu um erro HTTP ${status}.`;
+        : `${adapter.label} devolveu um erro HTTP ${status} ao consultar os modelos.`;
       return response(
         { success: false, error: message, http_status: status },
         status === 429 ? 429 : 502,
@@ -604,14 +621,11 @@ async function listAvailableModels(
       );
     }
 
-    const payload = await apiResponse.json();
     let models: Record<string, unknown>[] = [];
+    const rows = catalogue.items;
 
     if (adapter.code === "openai") {
-      if (!payload || !Array.isArray(payload.data)) {
-        return response({ error: "A resposta da OpenAI não tem o formato esperado." }, 502, origin);
-      }
-      models = payload.data
+      models = rows
         .filter((item: unknown) => item && typeof item === "object" && typeof (item as Record<string, unknown>).id === "string")
         .map((item: Record<string, unknown>) => ({
           id: item.id,
@@ -620,10 +634,7 @@ async function listAvailableModels(
           owned_by: typeof item.owned_by === "string" ? item.owned_by : null,
         }));
     } else if (adapter.code === "anthropic") {
-      if (!payload || !Array.isArray(payload.data)) {
-        return response({ error: "A resposta da Anthropic não tem o formato esperado." }, 502, origin);
-      }
-      models = payload.data
+      models = rows
         .filter((item: unknown) => item && typeof item === "object" && typeof (item as Record<string, unknown>).id === "string")
         .map((item: Record<string, unknown>) => ({
           id: item.id,
@@ -632,10 +643,7 @@ async function listAvailableModels(
           type: typeof item.type === "string" ? item.type : "model",
         }));
     } else {
-      if (!payload || !Array.isArray(payload.models)) {
-        return response({ error: "A resposta do Google Gemini não tem o formato esperado." }, 502, origin);
-      }
-      models = payload.models
+      models = rows
         .filter((item: unknown) => item && typeof item === "object" && typeof (item as Record<string, unknown>).name === "string")
         .map((item: Record<string, unknown>) => ({
           id: item.name,
@@ -655,6 +663,10 @@ async function listAvailableModels(
       provider: adapter.code,
       count: models.length,
       models,
+      pagination: {
+        pages_fetched: catalogue.pagesFetched,
+        truncated: catalogue.truncated,
+      },
     }, 200, origin);
   } catch (error) {
     const timedOut = error instanceof Error && error.name === "AbortError";
