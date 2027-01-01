@@ -3001,7 +3001,7 @@ function Sistemas() {
     setAgentFormOpen(true);
   };
   const selectedAgentProvider = (remoteAi.data?.providers || []).find(provider => provider.id === agentForm.modelProviderId);
-  const selectedAgentModel = (modelLookups[agentForm.modelProviderId]?.models || []).find(model => model.id === agentForm.modelId);
+  const selectedAgentModel = (modelLookups[agentForm.modelProviderId]?.models || []).find(model => model.id === agentForm.modelId && selectedModelIds.includes(`${agentForm.modelProviderId}:${model.id}`));
   const agentRecommendations = (() => {
     const text = `${agentForm.name} ${agentForm.subtitle} ${agentForm.description}`.toLowerCase();
     const tasks = [
@@ -3013,7 +3013,7 @@ function Sistemas() {
     ].filter(item => item.test.test(text)).map(item => item.label);
     const providers = (remoteAi.data?.providers || []).filter(provider => String(provider.status || '').toLowerCase() === 'active');
     return providers.flatMap(provider => (modelLookups[provider.id]?.models || [])
-      .filter(model => classifyModel(model.id, model) === 'text')
+      .filter(model => classifyModel(model.id, model) === 'text' && selectedModelIds.includes(`${provider.id}:${model.id}`))
       .map(model => {
         const modelName = String(model.id || '').toLowerCase();
         const providerName = String(provider.provider_name || provider.provider_code || '').toLowerCase();
@@ -3353,10 +3353,10 @@ function Sistemas() {
               <label style={{ display: 'grid', gap: 6 }}>Descrição funcional<textarea required rows={4} maxLength={3000} style={fieldStyle} value={agentForm.description} onChange={e => setAgentForm({ ...agentForm, description: e.target.value })} placeholder="Descreva missão, tarefas, público, decisões permitidas e limites." /></label>
               <section style={{ display: 'grid', gap: 8, padding: 12, border: '1px solid #40536b', borderRadius: 10, background: '#0b1d33' }}>
                 <strong style={{ color: '#86efac' }}>Fornecedor e modelo recomendados</strong>
-                <p style={{ margin: 0, color: '#cbd5e1', fontSize: 12 }}>As recomendações consideram fornecedores activos e modelos de texto efectivamente consultados no módulo Modelos. A compatibilidade funcional é indicativa e deve ser confirmada por teste real.</p>
+                <p style={{ margin: 0, color: '#cbd5e1', fontSize: 12 }}>As recomendações consideram fornecedores activos e modelos de texto seleccionados no cartão do fornecedor nesta sessão. A selecção ainda não é uma activação persistente no catálogo oficial; a compatibilidade funcional é indicativa e deve ser confirmada por teste real.</p>
                 <div style={{ padding: 10, border: '1px solid #40536b', borderRadius: 9, background: '#102039' }}><strong style={{ color: '#86efac' }}>Necessidades identificadas na função</strong><p style={{ margin: '5px 0 0', color: '#cbd5e1', fontSize: 12 }}>{agentRecommendations.length ? [...new Set(agentRecommendations.flatMap(item => item.tasks))].join(' · ') || 'Interpretação de instruções e comunicação' : 'Preencha a descrição funcional para identificar capacidades relevantes.'}</p></div>
                 <label style={{ display: 'grid', gap: 5 }}>Fornecedor activo<select required style={fieldStyle} value={agentForm.modelProviderId} onChange={e => setAgentForm({ ...agentForm, modelProviderId: e.target.value, modelId: '' })}><option value="">Seleccionar fornecedor</option>{(remoteAi.data?.providers || []).filter(provider => String(provider.status || '').toLowerCase() === 'active').map(provider => <option key={provider.id} value={provider.id}>{provider.provider_name || provider.provider_code}</option>)}</select></label>
-                {agentForm.modelProviderId && <small style={{ color: '#cbd5e1' }}>{modelLookups[agentForm.modelProviderId]?.models?.length ? 'Modelos consultados disponíveis para este fornecedor.' : 'Consulte primeiro o catálogo deste fornecedor no módulo Modelos.'}</small>}
+                {agentForm.modelProviderId && <small style={{ color: '#cbd5e1' }}>{modelLookups[agentForm.modelProviderId]?.models?.length ? 'Apenas modelos seleccionados no cartão do fornecedor serão recomendados.' : 'Consulte primeiro o catálogo deste fornecedor no cartão de Fornecedores.'}</small>}
                 <label style={{ display: 'grid', gap: 5 }}>Modelo de IA<select required style={fieldStyle} value={agentForm.modelId} onChange={e => setAgentForm({ ...agentForm, modelId: e.target.value })}><option value="">Seleccionar modelo</option>{(modelLookups[agentForm.modelProviderId]?.models || []).filter(model => classifyModel(model.id, model) === 'text').map(model => <option key={model.id} value={model.id}>{model.id}</option>)}</select></label>
                 {agentRecommendations.length > 0 && <div style={{ display: 'grid', gap: 7 }}><strong style={{ color: '#86efac' }}>Recomendações para esta função</strong>{agentRecommendations.slice(0,8).map(item => <button key={item.provider.id + item.model.id} type="button" onClick={() => setAgentForm(current => ({ ...current, modelProviderId: item.provider.id, modelId: item.model.id }))} style={{ ...lightButton, textAlign: 'left', display: 'grid', gap: 4 }}><strong>{item.provider.provider_name || item.provider.provider_code} · {item.model.id}</strong><span style={{ color: '#86efac', fontSize: 12 }}>Adequação indicativa: {item.score}/100</span><span style={{ color: '#cbd5e1', fontSize: 12 }}>{item.contribution}</span></button>)}</div>}
                 {agentForm.modelId && <div style={{ padding: 10, borderRadius: 8, background: '#102039', border: agentCompatibility.level === 'compatible' ? '1px solid #16a34a' : '1px solid #d97706' }}><strong>{agentCompatibility.title}</strong><p style={{ margin: '5px 0 0', color: '#cbd5e1', fontSize: 12, lineHeight: 1.5 }}>{agentCompatibility.detail}</p></div>}
