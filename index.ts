@@ -110,7 +110,7 @@ function validSecret(value: unknown): value is string {
 }
 
 async function writeAudit(
-  adminClient: ReturnType<typeof createClient>,
+  adminClient: any,
   record: Record<string, unknown>,
 ) {
   const { error } = await adminClient
@@ -180,7 +180,7 @@ type ProviderCredentialResult =
   | { apiKey: string; errorResponse?: never };
 
 async function getProviderCredential(
-  adminClient: ReturnType<typeof createClient>,
+  adminClient: any,
   providerId: string,
   origin: string | null,
   purpose: "connection" | "models",
@@ -250,7 +250,7 @@ async function getProviderCredential(
 }
 
 async function testModelInference(
-  adminClient: ReturnType<typeof createClient>,
+  adminClient: any,
   providerId: string,
   userId: string,
   modelId: unknown,
@@ -385,7 +385,7 @@ async function testModelInference(
 }
 
 async function testProviderConnection(
-  adminClient: ReturnType<typeof createClient>,
+  adminClient: any,
   providerId: string,
   userId: string,
   origin: string | null,
@@ -535,7 +535,7 @@ async function testProviderConnection(
 }
 
 async function listAvailableModels(
-  adminClient: ReturnType<typeof createClient>,
+  adminClient: any,
   providerId: string,
   origin: string | null,
 ) {
@@ -1049,13 +1049,14 @@ if (
         );
       }
 
+      const changesRecord = changes as Record<string, unknown>;
       const allowedFields = [
         "provider_name",
         "description",
         "api_base_url",
         "integration_type",
       ];
-      const unknownFields = Object.keys(changes).filter(
+      const unknownFields = Object.keys(changesRecord).filter(
         (field) => !allowedFields.includes(field),
       );
 
@@ -1073,8 +1074,8 @@ if (
       const cleanChanges: Record<string, unknown> = {};
 
       for (const field of allowedFields) {
-        if (Object.prototype.hasOwnProperty.call(changes, field)) {
-          cleanChanges[field] = changes[field];
+        if (Object.prototype.hasOwnProperty.call(changesRecord, field)) {
+          cleanChanges[field] = changesRecord[field];
         }
       }
 
