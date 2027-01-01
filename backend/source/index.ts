@@ -1119,7 +1119,7 @@ if (error) throw error;
       const { provider_id, reason, expires_in_hours = 24 } = body;
       if (!validUuid(provider_id) || typeof reason !== "string" ||
           reason.trim().length < 5 || reason.trim().length > 2000 ||
-          !Number.isInteger(expires_in_hours) || expires_in_hours < 1 ||
+          typeof expires_in_hours !== "number" || !Number.isInteger(expires_in_hours) || expires_in_hours < 1 ||
           expires_in_hours > 72) {
         return response({ success: false, error: "Fornecedor, justificação ou prazo inválido.", code: "INVALID_ACTIVATION_REQUEST" }, 400, origin);
       }
@@ -1136,7 +1136,7 @@ if (error) throw error;
 
     if (action === "review_provider_activation") {
       const { request_id, decision, reason } = body;
-      if (!validUuid(request_id) || !["approved", "rejected"].includes(decision) ||
+      if (!validUuid(request_id) || typeof decision !== "string" || !["approved", "rejected"].includes(decision) ||
           typeof reason !== "string" || reason.trim().length < 5 ||
           reason.trim().length > 2000) {
         return response({ success: false, error: "Pedido, decisão ou justificação inválidos.", code: "INVALID_ACTIVATION_REVIEW" }, 400, origin);
