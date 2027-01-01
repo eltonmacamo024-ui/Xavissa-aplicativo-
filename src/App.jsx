@@ -3439,7 +3439,8 @@ function Sistemas() {
               </div> : <p style={{ color: '#cbd5e1', fontSize: 13, marginBottom: 0 }}>Esta área ainda não possui uma tabela administrativa de conhecimento ou configurações identificada no esquema consultado.</p>}
             </>}
           </div>}
-          {screen.type === 'aiFeature' && screen.featureId === 'agents' ? <>
+          {screen.type === 'aiFeature' && screen.featureId === 'agents' ? <SafeRenderBoundary key="agents-workspace">
+            <>
             {!selectedAgentsSection ? <section style={{ display: 'grid', gap: 14, marginTop: 18 }}>
               <div><h2 style={{ margin: '0 0 6px' }}>Centro de gestão de agentes</h2><p style={{ margin: 0, color: '#cbd5e1', lineHeight: 1.5 }}>Seleccione uma área para gerir o ciclo de vida dos agentes. Cada área abre num painel próprio.</p></div>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(145px, 1fr))', gap: 10 }}>
@@ -3511,7 +3512,8 @@ function Sistemas() {
               <div style={{ display: 'flex', gap: 9, flexWrap: 'wrap' }}><button type="submit" style={primaryButton}>Submeter cadastro oficial</button><button type="button" style={lightButton} onClick={() => setAgentFormOpen(false)}>Fechar cadastro</button></div>
             </form>}
             </>}
-          </> : null}
+            </>
+          </SafeRenderBoundary> : null}
           {screen.type === 'aiFeature' && screen.featureId === 'associations' ? <div style={{ marginTop: 15, padding: 14, border: '1px dashed #64748b', borderRadius: 10, color: '#cbd5e1' }}>Ainda não existem associações oficiais. As associações só poderão ser criadas entre agentes aprovados e produtos ou módulos registados no catálogo oficial.</div> : null}
           {screen.type === 'systemFeature' && screen.featureId === 'catalog' ? <div style={{ marginTop: 15, padding: 14, border: '1px dashed #64748b', borderRadius: 10, color: '#cbd5e1' }}>O catálogo está sem produtos demonstrativos. Os produtos oficiais serão apresentados apenas quando forem registados e validados na fonte administrativa.</div> : null}
           {screen.type === 'systemFeature' && screen.featureId === 'modules' ? <div style={{ marginTop: 15, padding: 14, border: '1px dashed #f59e0b', borderRadius: 10, color: '#cbd5e1' }}>Os módulos serão registados por produto e disponibilizados às empresas a partir do catálogo central. A tabela e as políticas Supabase ainda precisam de ser confirmadas.</div> : null}
