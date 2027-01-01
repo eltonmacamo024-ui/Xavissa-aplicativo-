@@ -1111,6 +1111,67 @@ if (error) throw error;
     // ALTERAR ESTADO DO FORNECEDOR
     // ==================================================
 
+    // ==================================================
+    // FLUXO DE APROVAÇÃO DE ACTIVAÇÃO DO FORNECEDOR
+    // ==================================================
+
+    if (action === "request_provider_activation") {
+      const { provider_id, reason, expires_in_hours = 24 } = body;
+      if (!validUuid(provider_id) || typeof reason !== "string" ||
+          reason.trim().length < 5 || reason.trim().length > 2000 ||
+          !Number.isInteger(expires_in_hours) || expires_in_hours < 1 ||
+          expires_in_hours > 72) {
+        return response({ success: false, error: "Fornecedor, justificação ou prazo inválido.", code: "INVALID_ACTIVATION_REQUEST" }, 400, origin);
+      }
+      const { data, error } = await userClient.rpc("request_ai_provider_activation", {
+        p_provider_id: provider_id,
+        p_reason: reason.trim(),
+        p_expires_in_hours: expires_in_hours,
+      });
+      if (error) {
+        return response({ success: false, error: "Não foi possível registar o pedido de activação.", code: "PROVIDER_ACTIVATION_REQUEST_FAILED" }, error.code === "42501" ? 403 : error.code === "P0002" ? 404 : 400, origin);
+      }
+      return response({ success: true, request_id: data, message: "Pedido de activação registado para revisão administrativa." }, 200, origin);
+    }
+
+    if (action === "review_provider_activation") {
+      const { request_id, decision, reason } = body;
+      if (!validUuid(request_id) || !["approved", "rejected"].includes(decision) ||
+          typeof reason !== "string" || reason.trim().length < 5 ||
+          reason.trim().length > 2000) {
+        return response({ success: false, error: "Pedido, decisão ou justificação inválidos.", code: "INVALID_ACTIVATION_REVIEW" }, 400, origin);
+      }
+      const { data, error } = await userClient.rpc("review_ai_provider_activation", {
+        p_request_id: request_id,
+        p_decision: decision,
+        p_reason: reason.trim(),
+      });
+      if (error) {
+        return response({ success: false, error: "Não foi possível registar a decisão do pedido.", code: "PROVIDER_ACTIVATION_REVIEW_FAILED" }, error.code === "42501" ? 403 : error.code === "P0002" ? 404 : 400, origin);
+      }
+      return response({ success: true, request: Array.isArray(data) ? data[0] : data }, 200, origin);
+    }
+
+    if (action === "execute_provider_activation") {
+      const { request_id, reason } = body;
+      if (!validUuid(request_id) || typeof reason !== "string" ||
+          reason.trim().length < 5 || reason.trim().length > 2000) {
+        return response({ success: false, error: "Pedido ou justificação de execução inválidos.", code: "INVALID_ACTIVATION_EXECUTION" }, 400, origin);
+      }
+      const { data, error } = await userClient.rpc("execute_ai_provider_activation", {
+        p_request_id: request_id,
+        p_confirmation_reason: reason.trim(),
+      });
+      if (error) {
+        return response({ success: false, error: "Não foi possível executar a activação aprovada.", code: "PROVIDER_ACTIVATION_EXECUTION_FAILED" }, error.code === "42501" ? 403 : error.code === "P0002" ? 404 : 400, origin);
+      }
+      const result = Array.isArray(data) ? data[0] : data;
+      if (!result?.request_id || result.status !== "active" || !result.audit_id) {
+        return response({ success: false, error: "A execução não devolveu confirmação auditável.", code: "PROVIDER_ACTIVATION_EXECUTION_UNCONFIRMED" }, 500, origin);
+      }
+      return response({ success: true, provider: result, audit_recorded: true }, 200, origin);
+    }
+
     if (action === "set_provider_status") {
       const { provider_id, status } = body;
 
