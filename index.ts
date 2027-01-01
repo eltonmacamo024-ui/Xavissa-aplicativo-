@@ -2,6 +2,7 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 import { buildInferenceRequest, parseInferenceResponse } from "./backend/source/inference-protocol.mjs";
 import { fetchAllModelPages } from "./backend/source/model-pagination.mjs";
 import { writeInferenceAudit } from "./backend/source/audit.mjs";
+import { deleteVaultSecretBestEffort } from "./backend/source/vault-operations.mjs";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SUPABASE_ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY")!;
@@ -1446,17 +1447,10 @@ if (error) throw error;
           .single();
 
       if (insertError || !credential) {
-        const { error: cleanupError } =
-          await adminClient.rpc("ai_vault_delete_secret", {
-            p_secret_id: secretId,
-          });
-
-        if (cleanupError) {
-          console.error(
-            "VAULT CLEANUP ERROR:",
-            cleanupError.message,
-          );
-        }
+        await deleteVaultSecretBestEffort(
+          adminClient,
+          secretId,
+        );
 
         console.error(
           "CREDENTIAL INSERT ERROR:",
