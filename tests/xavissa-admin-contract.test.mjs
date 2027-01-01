@@ -199,3 +199,10 @@ test("active application reads provider audit only through the protected admin f
   assert.match(app, /data\?\.success !== true \|\| !Array\.isArray\(data\.logs\)/);
   assert.doesNotMatch(app, /from\(['"]ai_provider_audit_logs['"]\)/);
 });
+
+test("active model lab only offers active providers and an exact selected inference model", async () => {
+  const app = await readFile(new URL("../src/App.jsx", import.meta.url), "utf8");
+  assert.match(app, /const availableInferenceModels = \(remoteAi\.data\?\.providers \|\| \[\]\)\.filter\(provider => String\(provider\.status \|\| ''\)\.toLowerCase\(\) === 'active'\)/);
+  assert.match(app, /filter\(provider => String\(provider\.status \|\| ''\)\.toLowerCase\(\) === 'active' && \(modelLookups\[provider\.id\]\?\.models \|\| \[\]\)/);
+  assert.match(app, /disabled=\{modelTest\.loading \|\| !availableInferenceModels\.some\(model => model\.providerId === modelTest\.providerId && model\.id === modelTest\.modelId\)\}/);
+});
