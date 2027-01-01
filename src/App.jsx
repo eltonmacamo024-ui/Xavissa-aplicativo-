@@ -3441,77 +3441,49 @@ function Sistemas() {
           </div>}
           {screen.type === 'aiFeature' && screen.featureId === 'agents' ? <SafeRenderBoundary key="agents-workspace">
             <>
-            {!selectedAgentsSection ? <section style={{ display: 'grid', gap: 14, marginTop: 18 }}>
-              <div><h2 style={{ margin: '0 0 6px' }}>Centro de gestão de agentes</h2><p style={{ margin: 0, color: '#cbd5e1', lineHeight: 1.5 }}>Seleccione uma área para gerir o ciclo de vida dos agentes. Cada área abre num painel próprio.</p></div>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(145px, 1fr))', gap: 10 }}>
-                {[
-                  ['registration','Registo de agentes','Criar e submeter propostas de agentes.','UserPlus'],
-                  ['models','Fornecedores e modelos','Consultar compatibilidade e escolher modelos.','BrainCircuit'],
-                  ['products','Associação de produtos','Definir produtos, funções e limites.','PackageCheck'],
-                  ['contract','Contratos e aprovação','Consultar condições e decisões administrativas.','FileCheck'],
-                  ['management','Gestão de agentes','Consultar estados e controlar activação.','Bot'],
-                  ['history','Histórico e actividade','Consultar decisões, alterações e relatórios.','History']
-                ].map(([id,title,description]) => <button key={id} type="button" onClick={() => setSelectedAgentsSection(id)} style={{ ...cardBase, border: greenBorder, minHeight: 145, display: 'grid', alignContent: 'start', gap: 8, textAlign: 'left', cursor: 'pointer' }}>
-                  <strong style={{ color: '#86efac', fontSize: 16 }}>{title}</strong><span style={{ color: '#cbd5e1', fontSize: 13, lineHeight: 1.45 }}>{description}</span><span style={{ color: '#86efac', fontSize: 12, fontWeight: 700 }}>Abrir painel →</span>
-                </button>)}
-              </div>
-            </section> : <section style={{ display: 'grid', gap: 12, marginTop: 18 }}>
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
-                <div><p style={{ margin: '0 0 4px', color: '#86efac', fontSize: 11, fontWeight: 800, letterSpacing: 1.2 }}>CENTRO DE GESTÃO DE AGENTES</p><h2 style={{ margin: 0 }}>{({registration:'Registo de agentes',models:'Fornecedores e modelos',products:'Associação de produtos',contract:'Contratos e aprovação',management:'Gestão de agentes',history:'Histórico e actividade'})[selectedAgentsSection]}</h2></div>
-                <button type="button" style={lightButton} onClick={() => setSelectedAgentsSection(null)}><ArrowLeft size={14} style={{ verticalAlign:'middle', marginRight:6 }}/>Voltar à grelha</button>
-              </div>
-              <div style={{ padding: 14, border: '1px solid #40536b', borderRadius: 12, background: '#0b1d33', color: '#cbd5e1', lineHeight: 1.55 }}>
-                {selectedAgentsSection === 'registration' ? 'Área de registo seleccionada. O formulário actual permanece disponível abaixo nesta fase de reorganização.' :
-                 selectedAgentsSection === 'models' ? 'Área destinada à escolha de fornecedores e modelos recomendados. A ligação ao catálogo será organizada na fase seguinte.' :
-                 selectedAgentsSection === 'products' ? 'Área destinada à associação de produtos existentes e activos, com definição das funções e limites autorizados. Nenhuma associação será efectuada nesta fase.' :
-                 selectedAgentsSection === 'contract' ? 'Área destinada à leitura do contrato, aprovação ou rejeição fundamentada pelo Administrador Principal. Nenhuma decisão será executada nesta fase.' :
-                 selectedAgentsSection === 'management' ? 'Área destinada à gestão do estado do agente após aprovação: activação, desactivação, suspensão e arquivo. Não existem agentes activados por esta interface.' :
-                 'Área destinada à linha do tempo, decisões, alterações e relatórios de auditoria.'}
-              </div>
-            </section>}
-            {selectedAgentsSection === 'registration' && <>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap', margin: '18px 0 12px' }}><h3 style={{ margin: 0 }}>Agentes registados na plataforma</h3><button type="button" style={lightButton} onClick={loadRemoteAi} disabled={remoteAi.loading}>{remoteAi.loading ? 'A actualizar...' : 'Actualizar leitura'}</button></div>
-            {(remoteAi.data?.agents || []).length ? <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: 10, marginBottom: 16 }}>
-              {(remoteAi.data?.agents || []).map(agent => <article key={agent.id} style={{ ...cardBase, border: '1px solid #64748b' }}>
-                <strong>{agent.name || agent.agent_code || 'Agente sem nome'}</strong>
-                <small style={{ color: '#cbd5e1' }}>{agent.agent_code || 'Código não disponível'}</small>
-                <small style={{ color: '#fbbf24' }}>Registo remoto · Estado: {agent.status || 'não definido'}</small>
-                <small style={{ color: '#cbd5e1' }}>Autonomia: {agent.autonomy_level || 'não definida'}</small>
-                <small style={{ color: '#94a3b8' }}>Leitura apenas. Esta vista não altera nem activa o agente.</small>
-              </article>)}
-            </div> : <p style={{ color: '#cbd5e1', fontSize: 13, margin: '0 0 16px' }}>Não foram encontrados registos remotos na tabela ai_admin_agents, ou a consulta não está autorizada.</p>}
-            <section style={{ margin: '18px 0 16px', padding: 14, border: '1px solid #a16207', borderRadius: 12, background: '#0b1d33' }}>
-              <strong style={{ color: '#fbbf24' }}>Associação de produtos temporariamente bloqueada</strong>
-              <p style={{ color: '#cbd5e1', fontSize: 13, lineHeight: 1.55, margin: '8px 0 0' }}>O catálogo de produtos pertence ao contexto de cada empresa e está protegido por permissões próprias. A associação a um agente só será disponibilizada depois da validação do contrato, da confirmação da empresa e da verificação do produto no contexto autorizado. Esta interface não consulta nem altera produtos de empresas.</p>
-            </section>
-            <AiSubmitterManagement />
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap', margin: '18px 0 12px' }}><h3 style={{ margin: 0 }}>Propostas locais</h3><button type="button" style={primaryButton} onClick={openNewAgent}>+ Preparar proposta</button></div>
-            {agents.length ? <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: 10 }}>
-              {agents.map(agent => <button type="button" key={agent.id} onClick={() => go({ type: 'agent', agentId: agent.id })} style={{ ...cardBase, border: greenBorder, textAlign: 'left', cursor: 'pointer' }}><strong>{agent.name}</strong><small style={{ color: '#cbd5e1' }}>{agent.subtitle}</small><small style={{ color: '#86efac' }}>Rascunho local, não aprovado</small></button>)}
-            </div> : <div style={{ padding: 14, border: '1px dashed #64748b', borderRadius: 10, color: '#cbd5e1' }}>Ainda não existem agentes oficiais registados. Os agentes demonstrativos foram retirados. As propostas locais só serão abertas neste painel e não representam agentes oficiais.</div>}
-            {agentFormOpen && <form onSubmit={saveAgent} style={{ ...cardBase, marginTop: 14, border: greenBorder, display: 'grid', gap: 12 }}>
-              <div><p style={{ margin: '0 0 6px', color: '#86efac', fontSize: 11, fontWeight: 800, letterSpacing: 1.3 }}>CONFIGURAÇÃO DO AGENTE</p><h2 style={{ margin: '0 0 6px', color: '#fff' }}>{editingAgentId ? 'Editar proposta de agente' : 'Criar proposta de agente'}</h2><p style={{ margin: 0, color: '#cbd5e1' }}>O cadastro será gravado no Supabase e enviado para validação do Administrador Principal. Não activa nem autoriza execução.</p></div>
-              <label style={{ display: 'grid', gap: 6 }}>Nome do agente<input required maxLength={120} style={fieldStyle} value={agentForm.name} onChange={e => setAgentForm({ ...agentForm, name: e.target.value })} placeholder="Ex.: Assistente Comercial" /></label>
-              <label style={{ display: 'grid', gap: 6 }}>Cargo / especialidade<input required maxLength={160} style={fieldStyle} value={agentForm.subtitle} onChange={e => setAgentForm({ ...agentForm, subtitle: e.target.value })} placeholder="Ex.: Atendimento e apoio comercial" /></label>
-              <label style={{ display: 'grid', gap: 6 }}>Descrição funcional<textarea required rows={4} maxLength={3000} style={fieldStyle} value={agentForm.description} onChange={e => setAgentForm({ ...agentForm, description: e.target.value })} placeholder="Descreva missão, tarefas, público, decisões permitidas e limites." /></label>
-              <label style={{ display: 'grid', gap: 6 }}>Departamentos responsáveis (códigos separados por vírgulas)<input required style={fieldStyle} value={agentForm.departmentCodes || ''} onChange={e => setAgentForm({ ...agentForm, departmentCodes: e.target.value })} placeholder="ex.: comercial, atendimento" /></label>
-              <label style={{ display: 'grid', gap: 6 }}>Funções propostas (separadas por vírgulas)<input required style={fieldStyle} value={agentForm.functionCodes || ''} onChange={e => setAgentForm({ ...agentForm, functionCodes: e.target.value })} placeholder="ex.: responder_clientes, consultar_catalogo" /></label>
-              <label style={{ display: 'grid', gap: 6 }}>Tarefas propostas (separadas por vírgulas)<textarea required rows={3} style={fieldStyle} value={agentForm.taskCodes || ''} onChange={e => setAgentForm({ ...agentForm, taskCodes: e.target.value })} placeholder="ex.: responder_perguntas, preparar_propostas" /></label>
-              <section style={{ display: 'grid', gap: 8, padding: 12, border: '1px solid #40536b', borderRadius: 10, background: '#0b1d33' }}>
-                <strong style={{ color: '#86efac' }}>Fornecedor e modelo recomendados</strong>
-                <p style={{ margin: 0, color: '#cbd5e1', fontSize: 12 }}>As recomendações consideram fornecedores activos e modelos de texto efectivamente consultados no módulo Modelos. A compatibilidade funcional é indicativa e deve ser confirmada por teste real.</p>
-                <div style={{ padding: 10, border: '1px solid #40536b', borderRadius: 9, background: '#102039' }}><strong style={{ color: '#86efac' }}>Necessidades identificadas na função</strong><p style={{ margin: '5px 0 0', color: '#cbd5e1', fontSize: 12 }}>{agentRecommendations.length ? [...new Set(agentRecommendations.flatMap(item => item.tasks))].join(' · ') || 'Interpretação de instruções e comunicação' : 'Preencha a descrição funcional para identificar capacidades relevantes.'}</p></div>
-                <label style={{ display: 'grid', gap: 5 }}>Fornecedor activo<select required style={fieldStyle} value={agentForm.modelProviderId} onChange={e => setAgentForm({ ...agentForm, modelProviderId: e.target.value, modelId: '' })}><option value="">Seleccionar fornecedor</option>{(remoteAi.data?.providers || []).filter(provider => String(provider.status || '').toLowerCase() === 'active').map(provider => <option key={provider.id} value={provider.id}>{provider.provider_name || provider.provider_code}</option>)}</select></label>
-                {agentForm.modelProviderId && <small style={{ color: '#cbd5e1' }}>{modelLookups[agentForm.modelProviderId]?.models?.length ? 'Modelos consultados disponíveis para este fornecedor.' : 'Consulte primeiro o catálogo deste fornecedor no módulo Modelos.'}</small>}
-                <label style={{ display: 'grid', gap: 5 }}>Modelo de IA<select required style={fieldStyle} value={agentForm.modelId} onChange={e => setAgentForm({ ...agentForm, modelId: e.target.value })}><option value="">Seleccionar modelo</option>{(modelLookups[agentForm.modelProviderId]?.models || []).filter(model => classifyModel(model.id, model) === 'text').map(model => <option key={model.id} value={model.id}>{model.id}</option>)}</select></label>
-                {agentRecommendations.length > 0 && <div style={{ display: 'grid', gap: 7 }}><strong style={{ color: '#86efac' }}>Recomendações para esta função</strong>{agentRecommendations.slice(0,8).map(item => <button key={item.provider.id + item.model.id} type="button" onClick={() => setAgentForm(current => ({ ...current, modelProviderId: item.provider.id, modelId: item.model.id }))} style={{ ...lightButton, textAlign: 'left', display: 'grid', gap: 4 }}><strong>{item.provider.provider_name || item.provider.provider_code} · {item.model.id}</strong><span style={{ color: '#86efac', fontSize: 12 }}>Sugestão heurística, não pontuação de compatibilidade</span><span style={{ color: '#cbd5e1', fontSize: 12 }}>{item.contribution}</span></button>)}</div>}
-                {agentForm.modelId && <div style={{ padding: 10, borderRadius: 8, background: '#102039', border: agentCompatibility.level === 'compatible' ? '1px solid #16a34a' : '1px solid #d97706' }}><strong>{agentCompatibility.title}</strong><p style={{ margin: '5px 0 0', color: '#cbd5e1', fontSize: 12, lineHeight: 1.5 }}>{agentCompatibility.detail}</p></div>}
+              <section style={{ ...cardBase, border: greenBorder, marginTop: 14, display: 'grid', gap: 14 }}>
+                <div>
+                  <p style={{ margin: '0 0 5px', color: '#86efac', fontSize: 11, fontWeight: 800, letterSpacing: 1.3 }}>PROCESSO OFICIAL DE AGENTES</p>
+                  <h2 style={{ margin: 0, color: '#fff' }}>Gestão do ciclo de vida</h2>
+                  <p style={{ color: '#cbd5e1', margin: '7px 0 0', lineHeight: 1.5 }}>O processo apresenta uma única fase de cada vez. Depois de a fase actual ser validada e concluída, a seguinte substitui-a neste painel.</p>
+                </div>
+                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                  {[
+                    ['registration','1. Registo'],['products','2. Produtos'],['contract','3. Contrato e aprovação'],['activation','4. Activação']
+                  ].map(([id,label]) => <span key={id} style={{ padding: '7px 9px', borderRadius: 20, border: selectedAgentsSection === id ? '1px solid #22c55e' : '1px solid #475569', background: selectedAgentsSection === id ? '#14532d' : '#102039', color: selectedAgentsSection === id ? '#dcfce7' : '#94a3b8', fontSize: 11, fontWeight: 700 }}>{label}</span>)}
+                </div>
+                {!selectedAgentsSection || selectedAgentsSection === 'registration' ? <>
+                  <div><h3 style={{ margin: '0 0 6px', color: '#fff' }}>Fase 1 · Registo do agente</h3><p style={{ margin: 0, color: '#cbd5e1' }}>Preencha a identidade, missão, funções e seleccione o fornecedor e modelo. A submissão cria uma proposta pendente, não activa o agente.</p></div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}><h3 style={{ margin: 0 }}>Agentes registados</h3><button type="button" style={lightButton} onClick={loadRemoteAi} disabled={remoteAi.loading}>{remoteAi.loading ? 'A actualizar...' : 'Actualizar leitura'}</button></div>
+                  {(remoteAi.data?.agents || []).length ? (remoteAi.data.agents || []).map(agent => <article key={agent.id} style={{ padding: 12, border: '1px solid #40536b', borderRadius: 10, background: '#102039' }}><strong>{agent.name || agent.agent_code}</strong><p style={{ margin: '5px 0', color: '#cbd5e1', fontSize: 12 }}>Estado: {agent.status || 'não definido'} · Autonomia: {agent.autonomy_level || 'não definida'}</p></article>) : <p style={{ color: '#cbd5e1', margin: 0 }}>Ainda não existem agentes oficiais registados.</p>}
+                  <button type="button" style={primaryButton} onClick={openNewAgent}>+ Preparar registo de agente</button>
+                  {agentFormOpen && <form onSubmit={saveAgent} style={{ ...cardBase, border: greenBorder, display: 'grid', gap: 12 }}>
+                    <div><h3 style={{ margin: 0, color: '#fff' }}>{editingAgentId ? 'Editar proposta' : 'Novo agente'}</h3><p style={{ color: '#cbd5e1', margin: '6px 0 0' }}>O modelo escolhido nesta fase será submetido juntamente com os dados funcionais.</p></div>
+                    <label style={{ display: 'grid', gap: 6 }}>Nome do agente<input required maxLength={120} style={fieldStyle} value={agentForm.name} onChange={e => setAgentForm({ ...agentForm, name: e.target.value })} placeholder="Ex.: Assistente Comercial" /></label>
+                    <label style={{ display: 'grid', gap: 6 }}>Cargo / especialidade<input required maxLength={160} style={fieldStyle} value={agentForm.subtitle} onChange={e => setAgentForm({ ...agentForm, subtitle: e.target.value })} placeholder="Ex.: Atendimento e apoio comercial" /></label>
+                    <label style={{ display: 'grid', gap: 6 }}>Descrição funcional<textarea required rows={4} maxLength={3000} style={fieldStyle} value={agentForm.description} onChange={e => setAgentForm({ ...agentForm, description: e.target.value })} placeholder="Descreva missão, tarefas, público, decisões permitidas e limites." /></label>
+                    <label style={{ display: 'grid', gap: 6 }}>Departamentos responsáveis<input required style={fieldStyle} value={agentForm.departmentCodes || ''} onChange={e => setAgentForm({ ...agentForm, departmentCodes: e.target.value })} placeholder="Códigos separados por vírgulas" /></label>
+                    <label style={{ display: 'grid', gap: 6 }}>Funções propostas<input required style={fieldStyle} value={agentForm.functionCodes || ''} onChange={e => setAgentForm({ ...agentForm, functionCodes: e.target.value })} placeholder="Códigos separados por vírgulas" /></label>
+                    <label style={{ display: 'grid', gap: 6 }}>Tarefas propostas<textarea required rows={3} style={fieldStyle} value={agentForm.taskCodes || ''} onChange={e => setAgentForm({ ...agentForm, taskCodes: e.target.value })} placeholder="Códigos separados por vírgulas" /></label>
+                    <section style={{ display: 'grid', gap: 8, padding: 12, border: '1px solid #40536b', borderRadius: 10, background: '#0b1d33' }}>
+                      <strong style={{ color: '#86efac' }}>Fornecedor e modelo</strong>
+                      <label style={{ display: 'grid', gap: 5 }}>Fornecedor activo<select required style={fieldStyle} value={agentForm.modelProviderId} onChange={e => setAgentForm({ ...agentForm, modelProviderId: e.target.value, modelId: '' })}><option value="">Seleccionar fornecedor</option>{(remoteAi.data?.providers || []).filter(provider => String(provider.status || '').toLowerCase() === 'active').map(provider => <option key={provider.id} value={provider.id}>{provider.provider_name || provider.provider_code}</option>)}</select></label>
+                      <label style={{ display: 'grid', gap: 5 }}>Modelo de IA<select required style={fieldStyle} value={agentForm.modelId} onChange={e => setAgentForm({ ...agentForm, modelId: e.target.value })}><option value="">Seleccionar modelo</option>{(modelLookups[agentForm.modelProviderId]?.models || []).filter(model => classifyModel(model.id, model) === 'text').map(model => <option key={model.id} value={model.id}>{model.id}</option>)}</select></label>
+                      {agentRecommendations.length > 0 && <div><strong style={{ color: '#86efac' }}>Modelos recomendados</strong>{agentRecommendations.slice(0,6).map(item => <button key={item.provider.id + item.model.id} type="button" onClick={() => setAgentForm(current => ({ ...current, modelProviderId: item.provider.id, modelId: item.model.id }))} style={{ ...lightButton, display: 'block', width: '100%', marginTop: 7, textAlign: 'left' }}>{item.provider.provider_name || item.provider.provider_code} · {item.model.id}</button>)}</div>}
+                    </section>
+                    <div style={{ display: 'flex', gap: 9, flexWrap: 'wrap' }}><button type="submit" style={primaryButton} disabled={providerBusy}>{providerBusy ? 'A submeter...' : 'Submeter cadastro oficial'}</button><button type="button" style={lightButton} onClick={() => setAgentFormOpen(false)}>Cancelar</button></div>
+                  </form>}
+                </> : selectedAgentsSection === 'products' ? <>
+                  <div><h3 style={{ margin: 0, color: '#fff' }}>Fase 2 · Associação de produtos</h3><p style={{ color: '#cbd5e1' }}>Esta fase só fica disponível depois de um registo oficial válido. A associação requer produtos activos no contexto autorizado da empresa e definição das funções e limites do agente.</p></div>
+                  <p style={{ color: '#fbbf24', margin: 0 }}>Ainda não existe um fluxo seguro de associação de produtos implementado. Não serão apresentadas opções fictícias nem alterados produtos nesta fase.</p>
+                </> : selectedAgentsSection === 'contract' ? <>
+                  <div><h3 style={{ margin: 0, color: '#fff' }}>Fase 3 · Contrato e aprovação</h3><p style={{ color: '#cbd5e1' }}>O contrato deverá ser apresentado para leitura integral e confirmação. O Administrador Principal poderá aprovar ou rejeitar com justificação.</p></div>
+                  <p style={{ color: '#fbbf24', margin: 0 }}>A aprovação contratual ainda não está implementada. Nenhuma decisão será simulada.</p>
+                </> : <>
+                  <div><h3 style={{ margin: 0, color: '#fff' }}>Fase 4 · Activação</h3><p style={{ color: '#cbd5e1' }}>A activação só estará disponível após aprovação e confirmação contratual. Activar, desactivar, suspender e arquivar serão decisões separadas e auditadas.</p></div>
+                  <p style={{ color: '#fbbf24', margin: 0 }}>Nenhum agente será activado nesta fase de preparação.</p>
+                </>}
               </section>
-              <section style={{ display: 'grid', gap: 7, padding: 12, border: '1px solid #40536b', borderRadius: 10, background: '#0b1d33' }}><strong style={{ color: '#86efac' }}>Prompt profissional gerado automaticamente</strong><pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', margin: 0, padding: 10, borderRadius: 8, background: '#102039', color: '#e2e8f0', fontSize: 12, lineHeight: 1.5 }}>{generatedAgentPrompt}</pre></section>
-              <div style={{ padding: 10, border: '1px dashed #64748b', borderRadius: 9, color: '#cbd5e1', fontSize: 12 }}>Produtos só serão associados na etapa contratual, usando produtos oficiais existentes e activos.</div>
-              <div style={{ display: 'flex', gap: 9, flexWrap: 'wrap' }}><button type="submit" style={primaryButton}>Submeter cadastro oficial</button><button type="button" style={lightButton} onClick={() => setAgentFormOpen(false)}>Fechar cadastro</button></div>
-            </form>}
-            </>}
             </>
           </SafeRenderBoundary> : null}
           {screen.type === 'aiFeature' && screen.featureId === 'associations' ? <div style={{ marginTop: 15, padding: 14, border: '1px dashed #64748b', borderRadius: 10, color: '#cbd5e1' }}>Ainda não existem associações oficiais. As associações só poderão ser criadas entre agentes aprovados e produtos ou módulos registados no catálogo oficial.</div> : null}
