@@ -3312,7 +3312,17 @@ function Sistemas() {
             </>}
           </div>}
           {screen.type === 'aiFeature' && screen.featureId === 'agents' ? <>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap', margin: '18px 0 12px' }}><h3 style={{ margin: 0 }}>Propostas de agentes</h3><button type="button" style={primaryButton} onClick={openNewAgent}>+ Preparar proposta</button></div>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap', margin: '18px 0 12px' }}><h3 style={{ margin: 0 }}>Agentes registados na plataforma</h3><button type="button" style={lightButton} onClick={loadRemoteAi} disabled={remoteAi.loading}>{remoteAi.loading ? 'A actualizar...' : 'Actualizar leitura'}</button></div>
+            {(remoteAi.data?.agents || []).length ? <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: 10, marginBottom: 16 }}>
+              {(remoteAi.data?.agents || []).map(agent => <article key={agent.id} style={{ ...cardBase, border: '1px solid #64748b' }}>
+                <strong>{agent.name || agent.agent_code || 'Agente sem nome'}</strong>
+                <small style={{ color: '#cbd5e1' }}>{agent.agent_code || 'Código não disponível'}</small>
+                <small style={{ color: '#fbbf24' }}>Registo remoto · Estado: {agent.status || 'não definido'}</small>
+                <small style={{ color: '#cbd5e1' }}>Autonomia: {agent.autonomy_level || 'não definida'}</small>
+                <small style={{ color: '#94a3b8' }}>Leitura apenas. Esta vista não altera nem activa o agente.</small>
+              </article>)}
+            </div> : <p style={{ color: '#cbd5e1', fontSize: 13, margin: '0 0 16px' }}>Não foram encontrados registos remotos na tabela ai_admin_agents, ou a consulta não está autorizada.</p>}
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap', margin: '18px 0 12px' }}><h3 style={{ margin: 0 }}>Propostas locais</h3><button type="button" style={primaryButton} onClick={openNewAgent}>+ Preparar proposta</button></div>
             {agents.length ? <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: 10 }}>
               {agents.map(agent => <button type="button" key={agent.id} onClick={() => go({ type: 'agent', agentId: agent.id })} style={{ ...cardBase, border: greenBorder, textAlign: 'left', cursor: 'pointer' }}><strong>{agent.name}</strong><small style={{ color: '#cbd5e1' }}>{agent.subtitle}</small><small style={{ color: '#86efac' }}>Rascunho local, não aprovado</small></button>)}
             </div> : <div style={{ padding: 14, border: '1px dashed #64748b', borderRadius: 10, color: '#cbd5e1' }}>Ainda não existem agentes oficiais registados. Os agentes demonstrativos foram retirados. As propostas locais só serão abertas neste painel e não representam agentes oficiais.</div>}
