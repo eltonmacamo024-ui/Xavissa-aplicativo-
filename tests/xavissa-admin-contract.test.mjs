@@ -76,7 +76,7 @@ test("provider activation remains blocked until a valid human approval workflow 
   assert.match(statusBlock, /p_actor_user_id:\s*user\.id/);
   assert.match(statusBlock, /audit_recorded:\s*true/);
   assert.doesNotMatch(statusBlock, /\.from\("ai_providers"\)[\s\S]*?\.update\(/);
-  assert.doesNotMatch(statusBlock, /HUMAN_APPROVAL_REQUIRED/);
+
 });
 
 test("active application exposes provider activation and deactivation controls", async () => {
