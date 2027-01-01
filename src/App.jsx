@@ -39,7 +39,8 @@ import {
   Sparkles,
   Bot,
   Wrench,
-  BookOpen
+  BookOpen,
+  FlaskConical
 } from 'lucide-react';
 
 import {
@@ -2547,23 +2548,133 @@ function AdministracaoPrincipal() {
   );
 }
 /* CENTRO ADMINISTRATIVO DE SISTEMAS */
+function AiSubmitterManagement() {
+  const [rows, setRows] = useState([]);
+  const [userId, setUserId] = useState('');
+  const [reason, setReason] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [message, setMessage] = useState({ type: '', text: '' });
+
+  const loadSubmitters = async () => {
+    if (!supabase) return;
+    setLoading(true);
+    try {
+      const { data, error } = await supabase
+        .from('ai_admin_submitters')
+        .select('user_id,status,granted_by,granted_at,updated_at')
+        .order('granted_at', { ascending: false });
+      if (error) throw error;
+      setRows(data || []);
+    } catch (error) {
+      setMessage({ type: 'error', text: error?.message || 'Não foi possível consultar os submissors. Confirme se a migração foi aprovada e aplicada.' });
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => { loadSubmitters(); }, []);
+
+  const grant = async event => {
+    event.preventDefault();
+    const target = userId.trim();
+    const justification = reason.trim();
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(target)) {
+      setMessage({ type: 'error', text: 'Introduza um UUID válido da conta já aprovada.' });
+      return;
+    }
+    if (justification.length < 5 || justification.length > 1000) {
+      setMessage({ type: 'error', text: 'A justificação deve ter entre 5 e 1000 caracteres.' });
+      return;
+    }
+    setBusy(true);
+    setMessage({ type: '', text: '' });
+    try {
+      const { data, error } = await supabase.rpc('grant_ai_admin_submitter', {
+        p_user_id: target,
+        p_reason: justification
+      });
+      if (error) throw error;
+      if (data?.success !== true) throw new Error('O servidor não confirmou a atribuição do papel.');
+      setUserId('');
+      setReason('');
+      setMessage({ type: 'success', text: 'Papel de submissor atribuído. Nenhum agente foi activado.' });
+      await loadSubmitters();
+    } catch (error) {
+      setMessage({ type: 'error', text: error?.message || 'Não foi possível atribuir o papel.' });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const changeStatus = async (row, status) => {
+    const justification = window.prompt('Justificação obrigatória para esta alteração (mínimo 5 caracteres):');
+    if (!justification || justification.trim().length < 5) return;
+    setBusy(true);
+    setMessage({ type: '', text: '' });
+    try {
+      const { data, error } = await supabase.rpc('set_ai_admin_submitter_status', {
+        p_user_id: row.user_id,
+        p_status: status,
+        p_reason: justification.trim()
+      });
+      if (error) throw error;
+      if (data?.success !== true) throw new Error('O servidor não confirmou a alteração do papel.');
+      setMessage({ type: 'success', text: 'Estado do papel actualizado e auditado.' });
+      await loadSubmitters();
+    } catch (error) {
+      setMessage({ type: 'error', text: error?.message || 'Não foi possível alterar o estado.' });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <section style={{ ...cardBase, margin: '18px 0', display: 'grid', gap: 12 }}>
+      <div>
+        <h3 style={{ margin: '0 0 5px' }}>Administradores Secundários de IA</h3>
+        <p style={{ margin: 0, color: '#cbd5e1', fontSize: 13, lineHeight: 1.5 }}>
+          Atribua a uma conta aprovada a permissão limitada de submeter propostas. Este papel não concede acesso de Administrador Principal nem autoriza a execução ou activação de agentes.
+        </p>
+      </div>
+      <form onSubmit={grant} style={{ display: 'grid', gap: 9 }}>
+        <label style={{ display: 'grid', gap: 5 }}>UUID da conta aprovada
+          <input required value={userId} onChange={event => setUserId(event.target.value)} placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" style={fieldStyle} />
+        </label>
+        <label style={{ display: 'grid', gap: 5 }}>Justificação da atribuição
+          <textarea required minLength={5} maxLength={1000} rows={2} value={reason} onChange={event => setReason(event.target.value)} style={fieldStyle} />
+        </label>
+        <button type="submit" style={primaryButton} disabled={busy}> {busy ? 'A processar...' : 'Atribuir papel de submissor'} </button>
+      </form>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+        <strong>Contas com papel atribuído</strong>
+        <button type="button" style={lightButton} onClick={loadSubmitters} disabled={loading || busy}>{loading ? 'A consultar...' : 'Actualizar lista'}</button>
+      </div>
+      {rows.length ? rows.map(row => (
+        <article key={row.user_id} style={{ padding: 11, border: '1px solid #40536b', borderRadius: 9, display: 'grid', gap: 7 }}>
+          <strong style={{ overflowWrap: 'anywhere' }}>{row.user_id}</strong>
+          <small style={{ color: '#cbd5e1' }}>Estado: {row.status} · Atribuído em: {row.granted_at ? new Date(row.granted_at).toLocaleString() : '—'}</small>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 7 }}>
+            {row.status !== 'active' && <button type="button" style={lightButton} disabled={busy} onClick={() => changeStatus(row, 'active')}>Reactivar</button>}
+            {row.status === 'active' && <button type="button" style={lightButton} disabled={busy} onClick={() => changeStatus(row, 'suspended')}>Suspender</button>}
+            {row.status !== 'revoked' && <button type="button" style={{ ...lightButton, border: '1px solid #b45309' }} disabled={busy} onClick={() => changeStatus(row, 'revoked')}>Revogar</button>}
+          </div>
+        </article>
+      )) : <p style={{ margin: 0, color: '#cbd5e1', fontSize: 13 }}>{loading ? 'A carregar...' : 'Nenhum papel atribuído visível. Se a migração ainda não foi aplicada, a consulta poderá falhar.'}</p>}
+      {message.text && <div role="status" style={{ padding: 10, borderRadius: 8, border: '1px solid #64748b', color: message.type === 'error' ? '#fca5a5' : '#86efac' }}>{message.text}</div>}
+      <small style={{ color: '#fbbf24' }}>A migração SQL permanece por aplicar. Este painel só funcionará depois de revisão e autorização separada para produção.</small>
+    </section>
+  );
+}
+
 function Sistemas() {
-  const defaultAgents = [
-    { id: 'vendedor', name: 'Vendedor IA', subtitle: 'Catálogo e vendas', description: 'Atende potenciais clientes e apresenta os sistemas XAVISSA.', instructions: 'Representa comercialmente os produtos XAVISSA com rigor e transparência.', model: '', products: [], active: false, system: true },
-    { id: 'promotor', name: 'Promotor IA', subtitle: 'Marketing e campanhas', description: 'Planeia campanhas e prepara conteúdos promocionais.', instructions: 'Cria comunicação comercial clara, adequada ao público e aos canais selecionados.', model: '', products: [], active: false, system: true },
-    { id: 'imagens', name: 'Gerador de Imagens', subtitle: 'Conteúdos visuais', description: 'Prepara imagens institucionais, publicitárias e banners.', instructions: 'Cria briefings visuais alinhados com a identidade XAVISSA.', model: '', products: [], active: false, system: true },
-    { id: 'assistente', name: 'Assistente IA', subtitle: 'Gestão e operações', description: 'Apoia a administração com análises, relatórios e acompanhamento operacional.', instructions: 'Apoia a gestão com análises fundamentadas e respeita as permissões de acesso.', model: '', products: [], active: false, system: true }
-  ];
-  const products = [
-    { id: 'xavissa-erp', name: 'XAVISSA ERP', description: 'Gestão integrada de operações empresariais.' },
-    { id: 'xavissa-pos', name: 'XAVISSA POS', description: 'Ponto de venda e gestão comercial.' },
-    { id: 'xavissa-stock', name: 'XAVISSA Stock', description: 'Controlo de inventário e armazém.' },
-    { id: 'xavissa-rh', name: 'XAVISSA RH', description: 'Gestão de recursos humanos.' },
-    { id: 'xavissa-crm', name: 'XAVISSA CRM', description: 'Gestão de clientes e relacionamento comercial.' }
-  ];
+  // Os agentes e produtos demonstrativos foram retirados. Os catálogos oficiais
+  // serão alimentados apenas por registos remotos validados.
+  const products = [];
   const aiFeatures = [
     { id: 'providers', name: 'Fornecedores', description: 'Registar fornecedores e gerir credenciais de ligação.', icon: Building2, detail: 'A gestão de fornecedores utiliza a infraestrutura ai-admin e o Vault. A ligação OpenAI foi validada anteriormente; este indicador não representa uma execução de agentes.' },
     { id: 'models', name: 'Modelos', description: 'Organizar modelos, capacidades e fornecedor associado.', icon: Package, detail: 'O catálogo de modelos deverá guardar o fornecedor, identificador do modelo, capacidades, limites e estado.' },
+    { id: 'model-lab', name: 'Laboratório de IA', description: 'Testar modelos com pedidos reais antes de os associar aos agentes.', icon: FlaskConical, detail: 'Executar testes controlados de inferência, observar respostas e métricas, sem activar agentes.' },
     { id: 'agents', name: 'Agentes', description: 'Criar, personalizar e gerir agentes administrativos.', icon: Bot, detail: 'Crie agentes personalizados, defina instruções e associe-os aos produtos XAVISSA.' },
     { id: 'associations', name: 'Associações', description: 'Ligar agentes a sistemas e módulos autorizados.', icon: Settings, detail: 'As associações ligam os agentes aos produtos e módulos do catálogo. A execução exige permissões e APIs próprias.' },
     { id: 'tools', name: 'Ferramentas e integrações', description: 'Definir operações que cada agente pode executar.', icon: Wrench, detail: 'As ferramentas devem ser registadas com permissões explícitas e limites de utilização.' },
@@ -2581,14 +2692,7 @@ function Sistemas() {
     { id: 'services', name: 'Estado dos serviços', description: 'Acompanhar disponibilidade técnica dos sistemas.', icon: Activity, detail: 'Estado, incidentes e disponibilidade dos serviços. Não substitui a monitorização específica dos fornecedores de IA.' }
   ];
 
-  const [agents, setAgents] = useState(() => {
-    try {
-      const saved = typeof window !== 'undefined' ? window.localStorage.getItem('xavissa_admin_ai_agents_draft') : null;
-      if (!saved) return defaultAgents;
-      const parsed = JSON.parse(saved);
-      return Array.isArray(parsed) ? [...defaultAgents.map(base => parsed.find(a => a.id === base.id) || base), ...parsed.filter(a => !defaultAgents.some(base => base.id === a.id))] : defaultAgents;
-    } catch { return defaultAgents; }
-  });
+  const [agents, setAgents] = useState([]);
   // Leitura da infraestrutura administrativa da IA. Nenhuma operação de escrita é executada aqui.
   const [remoteAi, setRemoteAi] = useState({ loading: true, error: '', data: {}, diagnostics: null });
   const [providerTest, setProviderTest] = useState({ loadingId: null, results: {} });
@@ -2598,11 +2702,13 @@ function Sistemas() {
   const [providerCredentialDrafts, setProviderCredentialDrafts] = useState({});
   const [providerCredentialStatus, setProviderCredentialStatus] = useState({});
   const [providerBusy, setProviderBusy] = useState(false);
+  const [providerStatusBusyId, setProviderStatusBusyId] = useState(null);
   const [providerNotice, setProviderNotice] = useState({ type: '', message: '' });
-  const [modelLookup, setModelLookup] = useState({ loading: false, providerId: null, error: '', models: [], count: 0 });
+  const [modelLookups, setModelLookups] = useState({});
   const [modelSearch, setModelSearch] = useState('');
   const [modelCategory, setModelCategory] = useState('all');
   const [selectedModelIds, setSelectedModelIds] = useState([]);
+  const [modelTest, setModelTest] = useState({ providerId: '', modelId: '', prompt: 'Responde em português: apresenta-te brevemente e indica uma tarefa em que podes ajudar uma pequena empresa.', loading: false, result: null, error: '' });
   const invokeAiAdmin = async payload => {
     const { data, error } = await supabase.functions.invoke('ai-admin-', { body: payload });
     if (error) {
@@ -2686,9 +2792,34 @@ function Sistemas() {
       setProviderNotice({ type: 'error', message: error?.message || 'Não foi possível guardar a credencial.' });
     } finally { setProviderBusy(false); }
   };
+  const changeProviderStatus = async provider => {
+    if (!provider?.id) return;
+    if (String(provider.status || '').toLowerCase() !== 'active') {
+      setProviderNotice({
+        type: 'warning',
+        message: 'A activação directa está bloqueada. O fornecedor só poderá ser activado depois de existir um pedido de aprovação válido, decidido pelo Administrador Principal.'
+      });
+      return;
+    }
+    try {
+      requirePrimaryAdmin();
+      setProviderStatusBusyId(provider.id);
+      setProviderNotice({ type: '', message: '' });
+      await invokeAiAdmin({ action: 'set_provider_status', provider_id: provider.id, status: 'inactive' });
+      await loadRemoteAi();
+      setProviderNotice({
+        type: 'success',
+        message: `${provider.provider_name || provider.provider_code} desactivado na plataforma.`
+      });
+    } catch (error) {
+      setProviderNotice({ type: 'error', message: error?.message || 'Não foi possível desactivar o fornecedor.' });
+    } finally {
+      setProviderStatusBusyId(null);
+    }
+  };
   const testProviderConnection = async provider => {
-    if (!provider?.id || provider.provider_code !== 'openai') {
-      setNotice('O teste de ligação está disponível nesta versão apenas para o fornecedor OpenAI.');
+    if (!provider?.id) {
+      setNotice('Não foi possível identificar o fornecedor para testar a ligação.');
       return;
     }
     if (!remoteAi.diagnostics?.authenticated || remoteAi.diagnostics?.primaryAdmin !== true) {
@@ -2735,60 +2866,86 @@ function Sistemas() {
       setProviderTest(current => ({ ...current, loadingId: null }));
     }
   };
-  const loadOpenAIModels = async () => {
-    const provider = (remoteAi.data?.providers || []).find(item => item.provider_code === 'openai');
-    if (!provider?.id) {
-      setModelLookup({ loading: false, providerId: null, error: 'Fornecedor OpenAI não encontrado na consulta administrativa.', models: [], count: 0 });
-      return;
-    }
+  const loadProviderModels = async provider => {
+    if (!provider?.id) return;
     if (!remoteAi.diagnostics?.authenticated || remoteAi.diagnostics?.primaryAdmin !== true) {
-      setModelLookup({ loading: false, providerId: provider.id, error: 'É necessário iniciar sessão como Administrador Principal para consultar os modelos.', models: [], count: 0 });
+      setModelLookups(current => ({ ...current, [provider.id]: { loading: false, providerId: provider.id, error: 'É necessário iniciar sessão como Administrador Principal para consultar os modelos.', models: [], count: 0 } }));
       return;
     }
-    setModelLookup(current => ({ ...current, loading: true, providerId: provider.id, error: '' }));
+    setModelLookups(current => ({ ...current, [provider.id]: { ...(current[provider.id] || {}), loading: true, providerId: provider.id, error: '' } }));
     try {
-      const { data, error } = await supabase.functions.invoke('ai-admin-', {
-        body: { action: 'list_available_models', provider_id: provider.id }
-      });
+      const { data, error } = await supabase.functions.invoke('ai-admin-', { body: { action: 'list_available_models', provider_id: provider.id } });
       if (error) {
         let message = error.message || 'Não foi possível consultar os modelos.';
-        try {
-          const response = error.context;
-          if (response && typeof response.json === 'function') {
-            const payload = await response.json();
-            message = payload?.error || payload?.message || message;
-          }
-        } catch {}
-        setModelLookup({ loading: false, providerId: provider.id, error: message, models: [], count: 0 });
+        try { const payload = await error.context?.json?.(); message = payload?.error || payload?.message || message; } catch {}
+        setModelLookups(current => ({ ...current, [provider.id]: { loading: false, providerId: provider.id, error: message, models: [], count: 0 } }));
         return;
       }
       if (!data?.success || !Array.isArray(data.models)) {
-        setModelLookup({ loading: false, providerId: provider.id, error: data?.error || 'A resposta da Edge Function não contém uma lista válida de modelos.', models: [], count: 0 });
+        setModelLookups(current => ({ ...current, [provider.id]: { loading: false, providerId: provider.id, error: data?.error || 'A resposta do fornecedor não contém uma lista válida de modelos.', models: [], count: 0 } }));
         return;
       }
-      setModelLookup({ loading: false, providerId: provider.id, error: '', models: data.models, count: Number(data.count) || data.models.length });
+      setModelLookups(current => ({ ...current, [provider.id]: { loading: false, providerId: provider.id, error: '', models: data.models, count: Number(data.count) || data.models.length } }));
     } catch (error) {
-      setModelLookup({ loading: false, providerId: provider.id, error: error?.message || 'Erro inesperado ao consultar os modelos.', models: [], count: 0 });
+      setModelLookups(current => ({ ...current, [provider.id]: { loading: false, providerId: provider.id, error: error?.message || 'Erro inesperado ao consultar os modelos.', models: [], count: 0 } }));
     }
   };
-  // Classificação preliminar baseada apenas no identificador devolvido pela API.
-  // Não representa confirmação oficial das capacidades de cada modelo.
-  const classifyModel = modelId => {
+  const runModelInferenceTest = async () => {
+    const provider = (remoteAi.data?.providers || []).find(item => item.id === modelTest.providerId);
+    if (!provider?.id) return setModelTest(current => ({ ...current, error: 'Selecciona primeiro o fornecedor do modelo.' }));
+    if (!remoteAi.diagnostics?.authenticated || remoteAi.diagnostics?.primaryAdmin !== true) return setModelTest(current => ({ ...current, error: 'É necessário iniciar sessão como Administrador Principal.' }));
+    if (!modelTest.modelId) return setModelTest(current => ({ ...current, error: 'Selecciona um modelo antes de executar o teste.' }));
+    if (!modelTest.prompt.trim() || modelTest.prompt.length > 4000) return setModelTest(current => ({ ...current, error: 'A mensagem deve conter entre 1 e 4.000 caracteres.' }));
+    setModelTest(current => ({ ...current, loading: true, error: '', result: null }));
+    try {
+      const { data, error } = await supabase.functions.invoke('ai-admin-', { body: { action: 'test_model_inference', provider_id: provider.id, model_id: modelTest.modelId, prompt: modelTest.prompt } });
+      if (error) {
+        let message = error.message || 'Não foi possível testar o modelo.';
+        try { const payload = await error.context?.json?.(); message = payload?.error || payload?.message || message; } catch {}
+        setModelTest(current => ({ ...current, error: message }));
+      } else if (data?.success !== true) {
+        setModelTest(current => ({ ...current, error: data?.error || 'O modelo não confirmou uma resposta válida.', result: data || null }));
+      } else setModelTest(current => ({ ...current, result: data }));
+    } catch (error) {
+      setModelTest(current => ({ ...current, error: error?.message || 'Erro inesperado ao testar o modelo.' }));
+    } finally { setModelTest(current => ({ ...current, loading: false })); }
+  };
+
+  // Classificação indicativa: usa primeiro as capacidades declaradas pelo fornecedor
+  // e recorre ao identificador apenas quando a API não fornece métodos reconhecidos.
+  const classifyModel = (modelId, model = null) => {
     const id = String(modelId || '').toLowerCase();
-    if (/embedding|embed/.test(id)) return 'embeddings';
+    const methods = Array.isArray(model?.supported_generation_methods)
+      ? model.supported_generation_methods.map(method => String(method).toLowerCase().replace(/[\s_-]/g, ''))
+      : [];
+
+    // Capacidades específicas têm prioridade sobre métodos genéricos de geração.
+    if (methods.some(method => /embed(content|contents)?|batchembedcontents/.test(method)) || /embedding|embed/.test(id)) return 'embeddings';
+    if (methods.some(method => /generateimages?|imagen|texttoimage/.test(method)) || /image|dall-e|gpt-image|imagen/.test(id)) return 'image';
+    if (methods.some(method => /generatevideos?|texttovideo/.test(method)) || /video|sora|veo/.test(id)) return 'video';
+    if (methods.some(method => /transcribe|speech|texttospeech|synthesize|realtime/.test(method)) || /transcribe|tts|audio|voice|whisper|realtime/.test(id)) return 'audio';
     if (/moderation|omni-moderation/.test(id)) return 'moderation';
-    if (/transcribe|tts|audio|voice|whisper|realtime/.test(id)) return 'audio';
-    if (/image|dall-e|gpt-image/.test(id)) return 'image';
-    if (/video|sora/.test(id)) return 'video';
-    if (/gpt|chat|o1|o3|o4|codex/.test(id)) return 'text';
+
+    // Métodos de resposta conversacional e de geração de conteúdo são classificados como texto.
+    if (methods.some(method => method === 'generateanswer' || method === 'generatecontent' || method === 'generatechat' || method === 'chatcompletion' || method === 'completion' || method === 'response' || method === 'responses')) return 'text';
+    if (/gpt|chat|o1|o3|o4|codex|gemini|claude|llama|mistral|command/.test(id)) return 'text';
     return 'other';
   };
   const modelCategoryLabels = { all: 'Todas as categorias', text: 'Texto e raciocínio', audio: 'Áudio e voz', image: 'Imagem', video: 'Vídeo', embeddings: 'Embeddings', moderation: 'Moderação', other: 'Outros / por identificar' };
-  const visibleOpenAIModels = modelLookup.models.filter(model => {
-    const matchesSearch = !modelSearch || String(model.id || '').toLowerCase().includes(modelSearch.toLowerCase()) || String(model.owned_by || '').toLowerCase().includes(modelSearch.toLowerCase());
-    const matchesCategory = modelCategory === 'all' || classifyModel(model.id) === modelCategory;
-    return matchesSearch && matchesCategory;
-  });
+  const visibleModelsForProvider = providerId => {
+    const stored = modelLookups?.[providerId]?.models;
+    const models = Array.isArray(stored) ? stored : [];
+    const query = String(modelSearch || '').trim().toLowerCase();
+    return models.filter(model => {
+      if (!model || typeof model !== 'object' || typeof model.id !== 'string' || !model.id.trim()) return false;
+      const owner = typeof model.owned_by === 'string' ? model.owned_by : '';
+      const displayName = typeof model.display_name === 'string' ? model.display_name : '';
+      const matchesSearch = !query || model.id.toLowerCase().includes(query) || owner.toLowerCase().includes(query) || displayName.toLowerCase().includes(query);
+      const matchesCategory = modelCategory === 'all' || classifyModel(model.id, model) === modelCategory;
+      return matchesSearch && matchesCategory;
+    });
+  };
+  const availableInferenceModels = (remoteAi.data?.providers || []).flatMap(provider => (modelLookups[provider.id]?.models || []).filter(model => classifyModel(model.id, model) === 'text').map(model => ({ ...model, providerId: provider.id, providerName: provider.provider_name || provider.provider_code })));
   const toggleModelSelection = modelId => setSelectedModelIds(current => current.includes(modelId) ? current.filter(id => id !== modelId) : [...current, modelId]);
 
   const loadRemoteAi = async () => {
@@ -2844,7 +3001,7 @@ function Sistemas() {
   const [screenStack, setScreenStack] = useState([{ type: 'home' }]);
   const [agentFormOpen, setAgentFormOpen] = useState(false);
   const [editingAgentId, setEditingAgentId] = useState(null);
-  const [agentForm, setAgentForm] = useState({ name: '', subtitle: '', description: '', instructions: '', model: '' });
+  const [agentForm, setAgentForm] = useState({ name: '', subtitle: '', description: '', modelProviderId: '', modelId: '' });
   const [notice, setNotice] = useState('');
   const [approvalReasons, setApprovalReasons] = useState({});
   const [approvalAction, setApprovalAction] = useState({ requestId: null, decision: null });
@@ -2938,33 +3095,86 @@ function Sistemas() {
   const back = () => { setScreenStack(stack => stack.length > 1 ? stack.slice(0, -1) : stack); setAgentFormOpen(false); };
   const persistAgents = next => {
     setAgents(next);
-    try {
-      if (typeof window !== 'undefined') window.localStorage.setItem('xavissa_admin_ai_agents_draft', JSON.stringify(next));
-      setNotice('Rascunho guardado neste navegador. Ainda não foi sincronizado com o Supabase.');
-    } catch { setNotice('Não foi possível guardar o rascunho neste navegador.'); }
+    setNotice('Rascunho local guardado. Ainda não é um agente oficial nem foi sincronizado com o Supabase.');
   };
   const openNewAgent = () => {
     setEditingAgentId(null);
-    setAgentForm({ name: '', subtitle: '', description: '', instructions: '', model: '' });
+    setAgentForm({ name: '', subtitle: '', description: '', modelProviderId: '', modelId: '' });
     setAgentFormOpen(true);
   };
   const editAgent = agent => {
     setEditingAgentId(agent.id);
-    setAgentForm({ name: agent.name, subtitle: agent.subtitle || '', description: agent.description || '', instructions: agent.instructions || '', model: agent.model || '' });
+    setAgentForm({ name: agent.name, subtitle: agent.subtitle || '', description: agent.description || '', modelProviderId: agent.modelProviderId || '', modelId: agent.modelId || '' });
     setAgentFormOpen(true);
   };
+  const selectedAgentProvider = (remoteAi.data?.providers || []).find(provider => provider.id === agentForm.modelProviderId);
+  const selectedAgentModel = (modelLookups[agentForm.modelProviderId]?.models || []).find(model => model.id === agentForm.modelId);
+  const agentRecommendations = (() => {
+    const text = `${agentForm.name} ${agentForm.subtitle} ${agentForm.description}`.toLowerCase();
+    const tasks = [
+      { label: 'Atendimento e conversação', test: /atendimento|cliente|suporte|venda|comercial|consulta|responder/ },
+      { label: 'Análise e raciocínio', test: /analis|decis|plane|resolver|problema|estrat|diagn[oó]st/ },
+      { label: 'Conteúdo e comunicação', test: /marketing|divulg|conte[uú]do|redac|comunica|publica/ },
+      { label: 'Dados e relatórios', test: /dados|relat[oó]rio|indicador|c[aá]lculo|finance|contabil|invent[aá]rio/ },
+      { label: 'Operações e processos', test: /opera|process|gest[aã]o|stock|armaz[eé]m|recursos humanos|rh/ }
+    ].filter(item => item.test.test(text)).map(item => item.label);
+    const providers = (remoteAi.data?.providers || []).filter(provider => String(provider.status || '').toLowerCase() === 'active');
+    return providers.flatMap(provider => (modelLookups[provider.id]?.models || [])
+      .filter(model => classifyModel(model.id, model) === 'text')
+      .map(model => {
+        const modelName = String(model.id || '').toLowerCase();
+        const providerName = String(provider.provider_name || provider.provider_code || '').toLowerCase();
+        const advanced = /reason|thinking|pro|opus|sonnet|gemini-2\\.5|gpt-5/.test(modelName);
+        const fast = /flash|mini|haiku|nano|fast/.test(modelName);
+        return {
+          provider,
+          model,
+          contribution: advanced
+            ? 'O identificador sugere uma linha orientada a raciocínio mais elaborado; confirme por testes reais.'
+            : fast
+            ? 'O identificador sugere uma variante orientada a velocidade ou menor custo; confirme por testes reais.'
+            : 'Modelo de texto disponível. O identificador, por si só, não comprova adequação funcional.',
+          tasks,
+          providerName
+        };
+      }));
+  })();
+  const agentCompatibility = (() => {
+    if (!agentForm.modelId || !selectedAgentModel) return { level: 'pending', title: 'Selecção pendente', detail: 'Defina o cargo e a descrição e escolha um modelo de texto consultado.' };
+    const modelType = classifyModel(selectedAgentModel.id, selectedAgentModel);
+    if (modelType === 'text') return { level: 'compatible', title: 'Compatibilidade funcional provável', detail: 'O modelo está identificado como modelo de texto. A adequação às tarefas específicas ainda deve ser confirmada através de testes reais.' };
+    return { level: 'incompatible', title: 'Modelo não compatível', detail: 'O modelo não está identificado como modelo de texto para este agente.' };
+  })();
+  const generatedAgentPrompt = [
+    `IDENTIDADE DO AGENTE: ${agentForm.name.trim() || '[Nome do agente]'}.`,
+    `ESPECIALIDADE / CARGO: ${agentForm.subtitle.trim() || '[Especialidade a definir]'}.`,
+    `MISSÃO E CONTEXTO: ${agentForm.description.trim() || '[Descrição funcional a preencher]'}.`,
+    'OBJECTIVO: executar apenas tarefas compatíveis com a missão e com as permissões que lhe forem formalmente atribuídas.',
+    'COMPORTAMENTO: comunicar com clareza, rigor, profissionalismo e transparência; confirmar os dados antes de os apresentar; distinguir factos, estimativas e informação em falta.',
+    'LIMITES: não inventar preços, produtos, políticas, resultados ou autorizações; não aceder a dados fora do âmbito concedido; não executar operações críticas sem aprovação exigida.',
+    'ESCALONAMENTO: quando faltar informação, capacidade técnica ou autorização, explicar a limitação e encaminhar o caso para um responsável humano.',
+    'SEGURANÇA: respeitar confidencialidade, privilégios mínimos, registos de auditoria e instruções do sistema. As permissões concretas serão definidas no contrato e nas associações aprovadas.'
+  ].join('\n\n');
   const saveAgent = event => {
     event.preventDefault();
-    if (!agentForm.name.trim() || !agentForm.description.trim() || !agentForm.instructions.trim()) {
-      setNotice('Preencha o nome, a descrição e as instruções do agente.');
+    if (!agentForm.name.trim() || !agentForm.subtitle.trim() || !agentForm.description.trim()) {
+      setNotice('Preencha o nome, a especialidade e a descrição funcional do agente.');
+      return;
+    }
+    if (!selectedAgentProvider || !selectedAgentModel) {
+      setNotice('Seleccione um fornecedor e um modelo consultado no módulo Modelos.');
+      return;
+    }
+    if (agentCompatibility.level === 'incompatible') {
+      setNotice('O modelo seleccionado não apresenta capacidade identificada para este cargo. Escolha outro modelo.');
       return;
     }
     const next = editingAgentId
-      ? agents.map(agent => agent.id === editingAgentId ? { ...agent, ...agentForm, name: agentForm.name.trim() } : agent)
-      : [...agents, { id: `custom-${Date.now()}`, ...agentForm, name: agentForm.name.trim(), products: [], active: false, system: false }];
+      ? agents.map(agent => agent.id === editingAgentId ? { ...agent, ...agentForm, generatedPrompt: generatedAgentPrompt, compatibility: agentCompatibility, name: agentForm.name.trim() } : agent)
+      : [...agents, { id: `proposal-${Date.now()}`, ...agentForm, generatedPrompt: generatedAgentPrompt, compatibility: agentCompatibility, name: agentForm.name.trim(), products: [], active: false, system: false }];
     persistAgents(next);
     setAgentFormOpen(false);
-    if (!editingAgentId) setNotice('Agente criado como rascunho. Ligue-o à infraestrutura antes de o publicar.');
+    setNotice('Proposta local guardada com modelo seleccionado e instruções geradas. Ainda não é um agente oficial nem pode executar tarefas.');
   };
   const toggleAssociation = (agentId, productId) => persistAgents(agents.map(agent => agent.id === agentId ? { ...agent, products: (agent.products || []).includes(productId) ? agent.products.filter(id => id !== productId) : [...(agent.products || []), productId] } : agent));
   const WindowHeader = ({ title, subtitle }) => (
@@ -2990,6 +3200,7 @@ function Sistemas() {
   return (
     <section style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 18, minWidth: 0, width: '100%', boxSizing: 'border-box', padding: 'clamp(12px, 3vw, 22px)', borderRadius: 22, background: 'radial-gradient(circle at 8% 0%, rgba(34,197,94,0.10), transparent 28%), radial-gradient(circle at 100% 20%, rgba(245,158,11,0.09), transparent 30%), linear-gradient(145deg, #071426 0%, #0b1930 55%, #07111f 100%)', color: '#f8fafc', border: '1px solid #26364a', overflow: 'hidden' }}>
       <header style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', alignItems: 'start', justifyItems: 'start', gap: 8, width: '100%', minWidth: 0, boxSizing: 'border-box', padding: '18px clamp(14px, 3vw, 24px)', margin: 0, borderRadius: 16, background: 'linear-gradient(110deg, #10243a 0%, #0c1b30 70%, #10251f 100%)', border: '1px solid #31465c', borderLeft: '4px solid #22c55e' }}>
+        {screenStack.length > 1 && <button type="button" onClick={back} style={lightButton}><ArrowLeft size={15} style={{ verticalAlign: 'middle', marginRight: 6 }} />Voltar ao painel anterior</button>}
         <p style={{ display: 'block', width: '100%', margin: 0, color: '#86efac', fontSize: 11, lineHeight: 1.4, fontWeight: 800, letterSpacing: 1.7 }}>CENTRO DE CONTROLO DA PLATAFORMA</p>
         <h1 style={{ display: 'block', width: '100%', margin: 0, color: '#fff', fontSize: 'clamp(25px, 5vw, 34px)', lineHeight: 1.15, fontWeight: 800, overflowWrap: 'anywhere' }}>Sistemas</h1>
         <p style={{ display: 'block', width: '100%', maxWidth: 620, margin: 0, color: '#cbd5e1', fontSize: 14, lineHeight: 1.55 }}>Gestão central dos produtos, plataformas e inteligência administrativa da XAVISSA.</p>
@@ -3004,15 +3215,15 @@ function Sistemas() {
             </div>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 10 }}>
               {[
-                { label: 'Agentes registados', value: agents.length, note: `${customAgentCount} personalizados`, color: '#22c55e', target: { type: 'ai', focus: 'agents' } },
-                { label: 'Agentes ativos', value: activeAgentCount, note: 'Estado guardado localmente', color: '#22c55e', target: { type: 'ai', focus: 'agents' } },
-                { label: 'Produtos no catálogo', value: products.length, note: 'Catálogo demonstrativo', color: '#f59e0b', target: { type: 'systems', focus: 'catalog' } },
-                { label: 'Associações agente-produto', value: associationCount, note: 'Seleções locais', color: '#f59e0b', target: { type: 'ai', focus: 'associations' } }
+                { label: 'Agentes oficiais', value: '—', note: 'Cadastro oficial em preparação', color: '#22c55e', target: { type: 'ai', focus: 'agents' } },
+                { label: 'Produtos oficiais', value: '—', note: 'Catálogo oficial em preparação', color: '#f59e0b', target: { type: 'systems', focus: 'catalog' } },
+                { label: 'Modelos de IA', value: '—', note: 'Consultar catálogos dos fornecedores', color: '#22c55e', target: { type: 'ai', focus: 'models' } },
+                { label: 'Associações oficiais', value: '—', note: 'Aguardam registos oficiais', color: '#f59e0b', target: { type: 'ai', focus: 'associations' } }
               ].map(metric => <button key={metric.label} type="button" onClick={() => go(metric.target)} style={{ border: `1px solid ${metric.color}`, borderRadius: 12, background: 'linear-gradient(145deg, #14263d, #0e1d31)', padding: '12px 11px', minWidth: 0, color: '#fff', textAlign: 'left', cursor: 'pointer', boxSizing: 'border-box' }}>
                 <span style={{ color: '#cbd5e1', fontSize: 12, lineHeight: 1.35, display: 'block' }}>{metric.label}</span><strong style={{ display: 'block', fontSize: 'clamp(23px, 5vw, 29px)', lineHeight: 1.1, margin: '7px 0', color: metric.color }}>{metric.value}</strong><small style={{ color: '#cbd5e1' }}>{metric.note}</small>
               </button>)}
             </div>
-            <p style={{ color: '#9aacc0', fontSize: 11, lineHeight: 1.5, margin: '12px 0 0' }}>Os indicadores refletem os rascunhos e o catálogo de demonstração desta versão. Não representam dados sincronizados do servidor.</p>
+            <p style={{ color: '#9aacc0', fontSize: 11, lineHeight: 1.5, margin: '12px 0 0' }}>Os indicadores oficiais só serão preenchidos a partir de registos remotos validados. Não são contabilizados exemplos nem rascunhos locais.</p>
           </section>
 
           <button type="button" onClick={() => go({ type: 'ai' })} style={{ ...cardBase, border: greenBorder, textAlign: 'left', cursor: 'pointer', padding: 20 }}>
@@ -3050,9 +3261,7 @@ function Sistemas() {
             <p style={{ color: '#cbd5e1' }}>{selectedAgent.description}</p>
             <p><strong>Instruções:</strong></p><div style={{ padding: 12, background: '#102039', borderRadius: 9, whiteSpace: 'pre-wrap' }}>{selectedAgent.instructions}</div>
             <h3>Produtos associados</h3>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: 9 }}>
-              {products.map(product => <label key={product.id} style={{ display: 'flex', gap: 9, alignItems: 'flex-start', padding: 12, border: '1px solid #475569', borderRadius: 9 }}><input type="checkbox" checked={(selectedAgent.products || []).includes(product.id)} onChange={() => toggleAssociation(selectedAgent.id, product.id)} /><span><strong>{product.name}</strong><small style={{ display: 'block', color: '#cbd5e1' }}>{product.description}</small></span></label>)}
-            </div>
+            <div role="status" style={{ padding: 12, border: '1px solid #a16207', borderRadius: 9, color: '#fbbf24', background: '#102039', fontSize: 13, lineHeight: 1.5 }}>Nenhuma associação pode ser criada nesta fase. A selecção de produtos será aberta apenas depois da validação do contrato e da confirmação de que cada produto está activo e pertence à empresa autorizada.</div>
             <div style={{ display: 'flex', gap: 9, marginTop: 18, flexWrap: 'wrap' }}><button type="button" style={primaryButton} onClick={() => editAgent(selectedAgent)}>Personalizar agente</button></div>
           </> : <p>Este agente já não está disponível.</p>}
         </section>
@@ -3069,7 +3278,7 @@ function Sistemas() {
               {remoteAi.error && <p role="status" style={{ color: '#fbbf24', fontSize: 12, lineHeight: 1.5 }}>Algumas consultas não foram concluídas: {remoteAi.error}. Os dados disponíveis continuam apresentados.</p>}
               {remoteAi.diagnostics && <div style={{ margin: '10px 0', padding: 12, border: '1px solid #40536b', borderRadius: 10, background: '#102039' }}><strong style={{ color: '#86efac', fontSize: 13 }}>Diagnóstico da sessão atual</strong><div style={{ display: 'grid', gap: 6, marginTop: 8, fontSize: 12, color: '#e2e8f0' }}><div>Autenticação: <strong>{remoteAi.diagnostics.authenticated ? 'Ativa' : 'Não identificada'}</strong></div><div>UUID da sessão: <strong style={{ overflowWrap: 'anywhere' }}>{remoteAi.diagnostics.userId || 'Não disponível'}</strong></div><div>Administrador Principal: <strong>{remoteAi.diagnostics.primaryAdmin === null ? 'Erro na verificação' : remoteAi.diagnostics.primaryAdmin ? 'Sim' : 'Não'}</strong></div><div>Administrador da Plataforma: <strong>{remoteAi.diagnostics.platformAdmin === null ? 'Erro na verificação' : remoteAi.diagnostics.platformAdmin ? 'Sim' : 'Não'}</strong></div>{remoteAi.diagnostics.sessionError && <div style={{ color: '#fbbf24' }}>Sessão: {remoteAi.diagnostics.sessionError}</div>}{remoteAi.diagnostics.primaryAdminError && <div style={{ color: '#fbbf24' }}>Verificação Principal: {remoteAi.diagnostics.primaryAdminError}</div>}{remoteAi.diagnostics.platformAdminError && <div style={{ color: '#fbbf24' }}>Verificação Plataforma: {remoteAi.diagnostics.platformAdminError}</div>}</div></div>}
               {['providers', 'models', 'agents', 'tools', 'agentTools', 'assignments', 'approvals', 'runs', 'usage'].some(key => Array.isArray(remoteAi.data[key])) && <p style={{ color: '#86efac', fontSize: 12, margin: '8px 0' }}>Ligação de leitura concluída parcialmente ou totalmente. Limite de 100 registos por tabela.</p>}
-              {['providers', 'models', 'agents', 'associations', 'tools', 'costs', 'security', 'monitoring'].includes(screen.featureId) ? <div style={{ display: 'grid', gap: 8, marginTop: 10 }}>
+              {['providers', 'models', 'model-lab', 'agents', 'associations', 'tools', 'costs', 'security', 'monitoring'].includes(screen.featureId) ? <div style={{ display: 'grid', gap: 8, marginTop: 10 }}>
                 <strong style={{ fontSize: 13 }}>Registos encontrados: {remoteFeatureRows.length}</strong>
                 {screen.featureId === 'providers' ? <div style={{ display: 'grid', gap: 12 }}>
                   <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between' }}>
@@ -3093,49 +3302,96 @@ function Sistemas() {
                     const testing = providerTest.loadingId === provider.id;
                     const credential = providerCredentialStatus[provider.id];
                     return <article key={provider.id} style={{ padding: 13, border: '1px solid #40536b', borderRadius: 10, background: '#102039', display: 'grid', gap: 9 }}>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}><div><strong>{provider.provider_name || provider.provider_code || 'Fornecedor'}</strong><small style={{ display: 'block', marginTop: 4, color: '#cbd5e1', lineHeight: 1.5 }}>{provider.provider_code} · {provider.integration_type || 'api'} · {provider.status || 'sem estado'}</small><small style={{ display: 'block', color: '#94a3b8', overflowWrap: 'anywhere' }}>{provider.api_base_url || 'Endpoint não definido'}</small></div><button type="button" style={lightButton} onClick={() => openProviderEdit(provider)}>Editar</button></div>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}><div><strong>{provider.provider_name || provider.provider_code || 'Fornecedor'}</strong><small style={{ display: 'block', marginTop: 4, color: '#cbd5e1', lineHeight: 1.5 }}>{provider.provider_code} · {provider.integration_type || 'api'} · {provider.status || 'sem estado'}</small><small style={{ display: 'block', color: '#94a3b8', overflowWrap: 'anywhere' }}>{provider.api_base_url || 'Endpoint não definido'}</small></div><div style={{ display: 'flex', gap: 7, flexWrap: 'wrap' }}><button type="button" style={lightButton} onClick={() => openProviderEdit(provider)}>Editar</button><button type="button" style={provider.status === 'active' ? { ...lightButton, borderColor: '#d97706', color: '#fbbf24' } : { ...lightButton, opacity: 0.65, cursor: 'not-allowed' }} disabled={providerStatusBusyId === provider.id || providerBusy || provider.status !== 'active'} onClick={() => changeProviderStatus(provider)}>{providerStatusBusyId === provider.id ? 'A actualizar...' : provider.status === 'active' ? 'Desactivar fornecedor' : 'Activação sujeita a aprovação'}</button></div></div>
                       {provider.description && <p style={{ color: '#cbd5e1', fontSize: 12, margin: 0 }}>{provider.description}</p>}
-                      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}><button type="button" style={lightButton} onClick={() => loadProviderCredentialStatus(provider)}>Verificar credencial</button>{provider.provider_code === 'openai' && <button type="button" style={lightButton} disabled={testing} onClick={() => testProviderConnection(provider)}>{testing ? 'A testar...' : 'Testar ligação OpenAI'}</button>}</div>
+                      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}><button type="button" style={lightButton} onClick={() => loadProviderCredentialStatus(provider)}>Verificar credencial</button><button type="button" style={lightButton} disabled={testing} onClick={() => testProviderConnection(provider)}>{testing ? 'A testar...' : `Testar ligação ${provider.provider_name || provider.provider_code || 'fornecedor'}`}</button></div>
                       {credential !== undefined && <div style={{ padding: 10, borderRadius: 8, background: '#0b1a2d', border: '1px solid #40536b' }}><strong style={{ color: credential?.status === 'configured' ? '#86efac' : '#cbd5e1', fontSize: 12 }}>Credencial: {credential?.status || 'não configurada'}</strong><label style={{ display: 'grid', gap: 5, marginTop: 8, color: '#cbd5e1', fontSize: 12 }}> {credential ? 'Nova chave API (substitui a atual)' : 'Chave API'}<input type="password" autoComplete="new-password" spellCheck={false} style={fieldStyle} value={providerCredentialDrafts[provider.id] || ''} onChange={e => setProviderCredentialDrafts(v => ({ ...v, [provider.id]: e.target.value }))} placeholder="Introduza a chave. Nunca será exibida novamente." /></label><button type="button" style={{ ...primaryButton, marginTop: 8 }} disabled={providerBusy || !(providerCredentialDrafts[provider.id] || '').trim()} onClick={() => saveProviderCredential(provider)}>{providerBusy ? 'A guardar...' : credential ? 'Atualizar credencial no Vault' : 'Guardar credencial no Vault'}</button></div>}
                       {result && <div role="status" style={{ padding: 10, borderRadius: 8, background: result.success ? '#123326' : '#3a2617', border: result.success ? '1px solid #16a34a' : '1px solid #d97706', color: '#f8fafc', fontSize: 12, lineHeight: 1.5 }}><strong>{result.success ? 'Ligação confirmada' : 'Teste não confirmado'}</strong><div>{result.message || result.error || 'Sem mensagem adicional.'}</div>{result.connection && <div>Conectividade: {result.connection}</div>}{result.authentication && <div>Autenticação: {result.authentication}</div>}{result.http_status && <div>HTTP: {result.http_status}</div>}</div>}
                     </article>;
                   })}
-                </div> : screen.featureId === 'models' ? <div style={{ display: 'grid', gap: 10 }}>
-                  <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
-                    <button type="button" style={{ ...primaryButton, opacity: modelLookup.loading ? 0.65 : 1 }} disabled={modelLookup.loading || remoteAi.loading} onClick={loadOpenAIModels}>
-                      {modelLookup.loading ? 'A consultar modelos...' : 'Consultar modelos disponíveis na OpenAI'}
-                    </button>
-                    <small style={{ color: '#cbd5e1' }}>Consulta apenas de leitura. Não regista nem ativa modelos.</small>
+                </div> : screen.featureId === 'model-lab' ? <div style={{ display: 'grid', gap: 10 }}>
+                    <section style={{ display: 'grid', gap: 10, padding: 12, width: '100%', maxWidth: '100%', minWidth: 0, boxSizing: 'border-box', overflow: 'hidden', border: '1px solid #0ea5e9', borderRadius: 10, background: '#0b1d33' }}>
+                      <strong>Laboratório de IA · diagnóstico em três níveis</strong>
+                      <div style={{ display: 'grid', gap: 7, color: '#cbd5e1', fontSize: 12, lineHeight: 1.5 }}>
+                        <div><strong style={{ color: '#86efac' }}>1. Conectividade:</strong> confirma se a XAVISSA alcança o fornecedor.</div>
+                        <div><strong style={{ color: '#86efac' }}>2. Integração:</strong> confirma autenticação, permissões e comunicação com a Edge Function.</div>
+                        <div><strong style={{ color: '#86efac' }}>3. Inferência real:</strong> só fica confirmada quando o modelo devolve uma resposta. Pode depender de quota ou créditos do fornecedor.</div>
+                      </div>
+                      <div style={{ display: 'grid', gap: 9, minWidth: 0, width: '100%' }}>
+                        <label style={{ display: 'grid', gap: 5, minWidth: 0, color: '#cbd5e1', fontSize: 12 }}>Fornecedor
+                          <select aria-label="Fornecedor para testar" style={{ ...fieldStyle, minWidth: 0, maxWidth: '100%' }} value={modelTest.providerId} onChange={event => setModelTest(current => ({ ...current, providerId: event.target.value, modelId: '', result: null, error: '' }))}>
+                            <option value="">Seleccionar fornecedor</option>
+                            {(remoteAi.data?.providers || []).filter(provider => (modelLookups[provider.id]?.models || []).some(model => classifyModel(model.id, model) === 'text')).map(provider => <option key={provider.id} value={provider.id}>{provider.provider_name || provider.provider_code}</option>)}
+                          </select>
+                        </label>
+                        <label style={{ display: 'grid', gap: 5, minWidth: 0, color: '#cbd5e1', fontSize: 12 }}>Modelo de texto disponível no catálogo
+                          <select aria-label="Modelo para testar" style={{ ...fieldStyle, minWidth: 0, maxWidth: '100%' }} value={modelTest.modelId} onChange={event => setModelTest(current => ({ ...current, modelId: event.target.value, result: null, error: '' }))}>
+                            <option value="">Seleccionar modelo</option>
+                            {availableInferenceModels.filter(model => model.providerId === modelTest.providerId).map(model => <option key={model.id} value={model.id}>{model.id}</option>)}
+                          </select>
+                        </label>
+                        <label style={{ display: 'grid', gap: 5, minWidth: 0, color: '#cbd5e1', fontSize: 12 }}>Mensagem para o modelo
+                          <textarea aria-label="Mensagem de teste ao modelo" style={{ ...fieldStyle, minHeight: 110, minWidth: 0, maxWidth: '100%', resize: 'vertical', overflowWrap: 'anywhere' }} maxLength={4000} value={modelTest.prompt} onChange={event => setModelTest(current => ({ ...current, prompt: event.target.value, result: null, error: '' }))} />
+                        </label>
+                        <button type="button" style={{ ...lightButton, width: '100%', maxWidth: '100%', boxSizing: 'border-box', whiteSpace: 'normal', overflowWrap: 'anywhere', opacity: 0.65, cursor: 'not-allowed' }} disabled title="A operação test_model_inference ainda não está disponível na Edge Function oficial.">Teste real indisponível até integrar o backend</button>
+                      </div>
+                      {modelTest.error && <p role="alert" style={{ color: '#fbbf24', margin: 0, fontSize: 12, overflowWrap: 'anywhere' }}>{modelTest.error}</p>}
+                      {modelTest.result && <article style={{ display: 'grid', gap: 8, minWidth: 0, width: '100%', maxWidth: '100%', boxSizing: 'border-box', overflow: 'hidden', padding: 10, borderRadius: 8, background: '#102039', border: modelTest.result.success ? '1px solid #16a34a' : '1px solid #d97706' }}>
+                        <strong>{modelTest.result.success ? 'Inferência real concluída' : Number(modelTest.result.http_status) === 429 ? 'Inferência não executada · quota ou créditos indisponíveis' : 'Teste de inferência não concluído'}</strong>
+                        {modelTest.result.success && <p style={{ margin: 0, color: '#86efac', fontSize: 12 }}>O fornecedor devolveu uma resposta real. A integração e a inferência estão confirmadas para este pedido.</p>}
+                        {!modelTest.result.success && Number(modelTest.result.http_status) === 429 && <p style={{ margin: 0, color: '#fbbf24', fontSize: 12, lineHeight: 1.5 }}>A chamada chegou ao fornecedor, mas foi recusada por limite de utilização ou falta de créditos. Isto confirma o percurso de comunicação, não a capacidade de gerar uma resposta. Não foi efectuado qualquer pagamento.</p>}
+                        {modelTest.result.response && <p style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', margin: 0, lineHeight: 1.5 }}>{modelTest.result.response}</p>}
+                        {modelTest.result.error && <p style={{ margin: 0, color: '#fbbf24', overflowWrap: 'anywhere' }}>{modelTest.result.error}</p>}
+                        <small style={{ color: '#cbd5e1', overflowWrap: 'anywhere' }}>Modelo: {modelTest.result.model || modelTest.modelId} · HTTP: {modelTest.result.http_status || 'N/D'} · Auditoria: {modelTest.result.audit_recorded ? 'registada' : 'não confirmada'}</small>
+                        {modelTest.result.usage && <small style={{ color: '#cbd5e1', overflowWrap: 'anywhere' }}>Utilização: {JSON.stringify(modelTest.result.usage)}</small>}
+                      </article>}
+                    </section>
+                </div> : screen.featureId === 'models' ? <div style={{ display: 'grid', gap: 12 }}>
+                  <p style={{ color: '#cbd5e1', fontSize: 12, margin: 0 }}>Cada fornecedor registado tem a sua própria consulta de catálogo. Os resultados são independentes e apenas de leitura.</p>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: 8 }}>
+                    <input aria-label="Pesquisar modelos" style={fieldStyle} value={modelSearch} onChange={event => setModelSearch(event.target.value)} placeholder="Pesquisar por nome ou proprietário" />
+                    <select aria-label="Filtrar categoria" style={fieldStyle} value={modelCategory} onChange={event => setModelCategory(event.target.value)}>{Object.entries(modelCategoryLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select>
                   </div>
-                  {modelLookup.error && <p role="alert" style={{ color: '#fbbf24', fontSize: 12, lineHeight: 1.5, margin: 0 }}>{modelLookup.error}</p>}
-                  {modelLookup.models.length > 0 && <>
-                    <strong style={{ color: '#86efac' }}>{modelLookup.count} modelos devolvidos pela OpenAI</strong>
-                    <p style={{ color: '#cbd5e1', fontSize: 12, margin: 0 }}>Classificação preliminar pelo nome do modelo. As capacidades e a compatibilidade ainda devem ser confirmadas antes do registo ou utilização.</p>
-                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: 8 }}>
-                      <input aria-label="Pesquisar modelos" style={fieldStyle} value={modelSearch} onChange={event => setModelSearch(event.target.value)} placeholder="Pesquisar por nome ou proprietário" />
-                      <select aria-label="Filtrar categoria" style={fieldStyle} value={modelCategory} onChange={event => setModelCategory(event.target.value)}>{Object.entries(modelCategoryLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select>
-                    </div>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap', color: '#cbd5e1', fontSize: 12 }}>
-                      <span>{visibleOpenAIModels.length} modelo(s) nesta visualização</span>
-                      <span>{selectedModelIds.length} selecionado(s) localmente</span>
-                    </div>
-                    <div style={{ display: 'grid', gap: 7, maxHeight: 520, overflowY: 'auto', paddingRight: 3 }}>
-                      {visibleOpenAIModels.map(model => {
-                        const category = classifyModel(model.id);
-                        return <article key={model.id} style={{ padding: 10, border: selectedModelIds.includes(model.id) ? '1px solid #22c55e' : '1px solid #40536b', borderRadius: 9, background: '#102039', display: 'grid', gap: 6 }}>
-                          <label style={{ display: 'flex', alignItems: 'flex-start', gap: 8, cursor: 'pointer' }}>
-                            <input type="checkbox" checked={selectedModelIds.includes(model.id)} onChange={() => toggleModelSelection(model.id)} />
-                            <strong style={{ overflowWrap: 'anywhere' }}>{model.id}</strong>
-                          </label>
-                          <small style={{ color: '#86efac' }}>Categoria indicativa: {modelCategoryLabels[category]}</small>
-                          <small style={{ color: '#cbd5e1' }}>Proprietário: {model.owned_by || 'Não informado'} · Criado: {model.created ? new Date(model.created * 1000).toLocaleDateString() : 'Não informado'}</small>
-                        </article>;
-                      })}
-                      {visibleOpenAIModels.length === 0 && <p style={{ color: '#cbd5e1', fontSize: 13 }}>Nenhum modelo corresponde à pesquisa e ao filtro selecionados.</p>}
-                    </div>
-                    <p style={{ color: '#fbbf24', fontSize: 12, margin: 0 }}>A seleção é temporária nesta página. Ainda não grava, regista, ativa nem altera modelos no Supabase.</p>
-                  </>}
-                  {modelLookup.models.length === 0 && !modelLookup.error && <p style={{ color: '#cbd5e1', fontSize: 13, margin: 0 }}>Ainda não consultaste a lista de modelos disponíveis na OpenAI.</p>}
+                  {(remoteAi.data?.providers || []).map(provider => {
+                    const storedLookup = modelLookups?.[provider.id];
+                    const lookup = {
+                      loading: Boolean(storedLookup?.loading),
+                      error: typeof storedLookup?.error === 'string' ? storedLookup.error : '',
+                      models: Array.isArray(storedLookup?.models) ? storedLookup.models : [],
+                      count: Number(storedLookup?.count) || 0
+                    };
+                    const visibleModels = visibleModelsForProvider(provider.id);
+                    return <section key={provider.id} style={{ display: 'grid', gap: 9, minWidth: 0, padding: 12, border: '1px solid #40536b', borderRadius: 10, background: '#0b1d33' }}>
+                      <strong style={{ color: '#f8fafc' }}>{provider.provider_name || provider.provider_code}</strong>
+                      <small style={{ color: '#94a3b8' }}>Catálogo independente · {provider.provider_code}</small>
+                      <button type="button" style={{ ...primaryButton, width: '100%', maxWidth: '100%', whiteSpace: 'normal', overflowWrap: 'anywhere', opacity: lookup.loading ? 0.65 : 1 }} disabled={lookup.loading || remoteAi.loading} onClick={() => loadProviderModels(provider)}>
+                        {lookup.loading ? 'A consultar modelos...' : `Consultar modelos disponíveis em ${provider.provider_name || provider.provider_code}`}
+                      </button>
+                      {lookup.error && <p role="alert" style={{ color: '#fbbf24', fontSize: 12, lineHeight: 1.5, margin: 0, overflowWrap: 'anywhere' }}>{lookup.error}</p>}
+                      {Array.isArray(lookup.models) && lookup.models.length > 0 && <>
+                        <strong style={{ color: '#86efac' }}>{lookup.count} modelos devolvidos por {provider.provider_name || provider.provider_code}</strong>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap', color: '#cbd5e1', fontSize: 12 }}><span>{visibleModels.length} modelo(s) nesta visualização</span><span>{selectedModelIds.length} modelo(s) seleccionado(s) localmente</span></div>
+                        <div style={{ display: 'grid', gap: 7, maxHeight: 420, overflowY: 'auto', paddingRight: 3 }}>
+                          {visibleModels.map(model => {
+                            const category = classifyModel(model.id, model);
+                            const selectionKey = `${provider.id}:${model.id}`;
+                            return <article key={selectionKey} style={{ padding: 10, border: selectedModelIds.includes(selectionKey) ? '1px solid #22c55e' : '1px solid #40536b', borderRadius: 9, background: '#102039', display: 'grid', gap: 6 }}>
+                              <label style={{ display: 'flex', alignItems: 'flex-start', gap: 8, cursor: 'pointer' }}>
+                                <input type="checkbox" checked={selectedModelIds.includes(selectionKey)} onChange={() => setSelectedModelIds(current => current.includes(selectionKey) ? current.filter(id => id !== selectionKey) : [...current, selectionKey])} />
+                                <strong style={{ overflowWrap: 'anywhere' }}>{model.id}</strong>
+                              </label>
+                              <small style={{ color: '#86efac' }}>Categoria indicativa: {modelCategoryLabels[category]}</small>
+                              <small style={{ color: '#cbd5e1' }}>{model.display_name || model.owned_by || model.description || 'Modelo devolvido pelo fornecedor'}</small>
+                              {Array.isArray(model.supported_generation_methods) && <small style={{ color: '#94a3b8' }}>Métodos: {model.supported_generation_methods.join(', ') || 'Não informados'}</small>}
+                            </article>;
+                          })}
+                          {visibleModels.length === 0 && <p style={{ color: '#cbd5e1', fontSize: 13 }}>Nenhum modelo corresponde à pesquisa e ao filtro seleccionados.</p>}
+                        </div>
+                      </>}
+                      {!lookup.loading && !lookup.error && (!Array.isArray(lookup.models) || lookup.models.length === 0) && <p style={{ color: '#cbd5e1', fontSize: 13, margin: 0 }}>Ainda não consultaste o catálogo deste fornecedor.</p>}
+                    </section>;
+                  })}
+                  {!(remoteAi.data?.providers || []).length && <p style={{ color: '#cbd5e1', fontSize: 13 }}>Ainda não existem fornecedores registados.</p>}
                   {remoteFeatureRows.length > 0 && <div style={{ marginTop: 8, borderTop: '1px solid #40536b', paddingTop: 10 }}>
                     <strong>Modelos já registados no Supabase: {remoteFeatureRows.length}</strong>
                     {remoteFeatureRows.map(row => <article key={row.id} style={{ padding: 9, marginTop: 7, border: '1px solid #40536b', borderRadius: 9, background: '#102039' }}><strong>{row.title}</strong><small style={{ display: 'block', marginTop: 4, color: '#cbd5e1' }}>{row.meta}</small></article>)}
@@ -3173,36 +3429,55 @@ function Sistemas() {
             </>}
           </div>}
           {screen.type === 'aiFeature' && screen.featureId === 'agents' ? <>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap', margin: '18px 0 12px' }}><h3 style={{ margin: 0 }}>Agentes administrativos ({agents.length})</h3><button type="button" style={primaryButton} onClick={openNewAgent}>+ Criar agente</button></div>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: 10 }}>
-              {agents.map(agent => <button type="button" key={agent.id} onClick={() => go({ type: 'agent', agentId: agent.id })} style={{ ...cardBase, border: greenBorder, textAlign: 'left', cursor: 'pointer' }}><strong>{agent.name}</strong><small style={{ color: '#cbd5e1' }}>{agent.subtitle}</small><small style={{ color: '#86efac' }}>Abrir configuração</small></button>)}
-            </div>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap', margin: '18px 0 12px' }}><h3 style={{ margin: 0 }}>Agentes registados na plataforma</h3><button type="button" style={lightButton} onClick={loadRemoteAi} disabled={remoteAi.loading}>{remoteAi.loading ? 'A actualizar...' : 'Actualizar leitura'}</button></div>
+            {(remoteAi.data?.agents || []).length ? <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: 10, marginBottom: 16 }}>
+              {(remoteAi.data?.agents || []).map(agent => <article key={agent.id} style={{ ...cardBase, border: '1px solid #64748b' }}>
+                <strong>{agent.name || agent.agent_code || 'Agente sem nome'}</strong>
+                <small style={{ color: '#cbd5e1' }}>{agent.agent_code || 'Código não disponível'}</small>
+                <small style={{ color: '#fbbf24' }}>Registo remoto · Estado: {agent.status || 'não definido'}</small>
+                <small style={{ color: '#cbd5e1' }}>Autonomia: {agent.autonomy_level || 'não definida'}</small>
+                <small style={{ color: '#94a3b8' }}>Leitura apenas. Esta vista não altera nem activa o agente.</small>
+              </article>)}
+            </div> : <p style={{ color: '#cbd5e1', fontSize: 13, margin: '0 0 16px' }}>Não foram encontrados registos remotos na tabela ai_admin_agents, ou a consulta não está autorizada.</p>}
+            <section style={{ margin: '18px 0 16px', padding: 14, border: '1px solid #a16207', borderRadius: 12, background: '#0b1d33' }}>
+              <strong style={{ color: '#fbbf24' }}>Associação de produtos temporariamente bloqueada</strong>
+              <p style={{ color: '#cbd5e1', fontSize: 13, lineHeight: 1.55, margin: '8px 0 0' }}>O catálogo de produtos pertence ao contexto de cada empresa e está protegido por permissões próprias. A associação a um agente só será disponibilizada depois da validação do contrato, da confirmação da empresa e da verificação do produto no contexto autorizado. Esta interface não consulta nem altera produtos de empresas.</p>
+            </section>
+            <AiSubmitterManagement />
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap', margin: '18px 0 12px' }}><h3 style={{ margin: 0 }}>Propostas locais</h3><button type="button" style={primaryButton} onClick={openNewAgent}>+ Preparar proposta</button></div>
+            {agents.length ? <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: 10 }}>
+              {agents.map(agent => <button type="button" key={agent.id} onClick={() => go({ type: 'agent', agentId: agent.id })} style={{ ...cardBase, border: greenBorder, textAlign: 'left', cursor: 'pointer' }}><strong>{agent.name}</strong><small style={{ color: '#cbd5e1' }}>{agent.subtitle}</small><small style={{ color: '#86efac' }}>Rascunho local, não aprovado</small></button>)}
+            </div> : <div style={{ padding: 14, border: '1px dashed #64748b', borderRadius: 10, color: '#cbd5e1' }}>Ainda não existem agentes oficiais registados. Os agentes demonstrativos foram retirados. As propostas locais só serão abertas neste painel e não representam agentes oficiais.</div>}
+            {agentFormOpen && <form onSubmit={saveAgent} style={{ ...cardBase, marginTop: 14, border: greenBorder, display: 'grid', gap: 12 }}>
+              <div><p style={{ margin: '0 0 6px', color: '#86efac', fontSize: 11, fontWeight: 800, letterSpacing: 1.3 }}>CONFIGURAÇÃO DO AGENTE</p><h2 style={{ margin: '0 0 6px', color: '#fff' }}>{editingAgentId ? 'Editar proposta de agente' : 'Criar proposta de agente'}</h2><p style={{ margin: 0, color: '#cbd5e1' }}>A proposta fica local neste navegador. Não cria nem activa um agente oficial.</p></div>
+              <label style={{ display: 'grid', gap: 6 }}>Nome do agente<input required maxLength={120} style={fieldStyle} value={agentForm.name} onChange={e => setAgentForm({ ...agentForm, name: e.target.value })} placeholder="Ex.: Assistente Comercial" /></label>
+              <label style={{ display: 'grid', gap: 6 }}>Cargo / especialidade<input required maxLength={160} style={fieldStyle} value={agentForm.subtitle} onChange={e => setAgentForm({ ...agentForm, subtitle: e.target.value })} placeholder="Ex.: Atendimento e apoio comercial" /></label>
+              <label style={{ display: 'grid', gap: 6 }}>Descrição funcional<textarea required rows={4} maxLength={3000} style={fieldStyle} value={agentForm.description} onChange={e => setAgentForm({ ...agentForm, description: e.target.value })} placeholder="Descreva missão, tarefas, público, decisões permitidas e limites." /></label>
+              <section style={{ display: 'grid', gap: 8, padding: 12, border: '1px solid #40536b', borderRadius: 10, background: '#0b1d33' }}>
+                <strong style={{ color: '#86efac' }}>Fornecedor e modelo recomendados</strong>
+                <p style={{ margin: 0, color: '#cbd5e1', fontSize: 12 }}>As recomendações consideram fornecedores activos e modelos de texto efectivamente consultados no módulo Modelos. A compatibilidade funcional é indicativa e deve ser confirmada por teste real.</p>
+                <div style={{ padding: 10, border: '1px solid #40536b', borderRadius: 9, background: '#102039' }}><strong style={{ color: '#86efac' }}>Necessidades identificadas na função</strong><p style={{ margin: '5px 0 0', color: '#cbd5e1', fontSize: 12 }}>{agentRecommendations.length ? [...new Set(agentRecommendations.flatMap(item => item.tasks))].join(' · ') || 'Interpretação de instruções e comunicação' : 'Preencha a descrição funcional para identificar capacidades relevantes.'}</p></div>
+                <label style={{ display: 'grid', gap: 5 }}>Fornecedor activo<select required style={fieldStyle} value={agentForm.modelProviderId} onChange={e => setAgentForm({ ...agentForm, modelProviderId: e.target.value, modelId: '' })}><option value="">Seleccionar fornecedor</option>{(remoteAi.data?.providers || []).filter(provider => String(provider.status || '').toLowerCase() === 'active').map(provider => <option key={provider.id} value={provider.id}>{provider.provider_name || provider.provider_code}</option>)}</select></label>
+                {agentForm.modelProviderId && <small style={{ color: '#cbd5e1' }}>{modelLookups[agentForm.modelProviderId]?.models?.length ? 'Modelos consultados disponíveis para este fornecedor.' : 'Consulte primeiro o catálogo deste fornecedor no módulo Modelos.'}</small>}
+                <label style={{ display: 'grid', gap: 5 }}>Modelo de IA<select required style={fieldStyle} value={agentForm.modelId} onChange={e => setAgentForm({ ...agentForm, modelId: e.target.value })}><option value="">Seleccionar modelo</option>{(modelLookups[agentForm.modelProviderId]?.models || []).filter(model => classifyModel(model.id, model) === 'text').map(model => <option key={model.id} value={model.id}>{model.id}</option>)}</select></label>
+                {agentRecommendations.length > 0 && <div style={{ display: 'grid', gap: 7 }}><strong style={{ color: '#86efac' }}>Recomendações para esta função</strong>{agentRecommendations.slice(0,8).map(item => <button key={item.provider.id + item.model.id} type="button" onClick={() => setAgentForm(current => ({ ...current, modelProviderId: item.provider.id, modelId: item.model.id }))} style={{ ...lightButton, textAlign: 'left', display: 'grid', gap: 4 }}><strong>{item.provider.provider_name || item.provider.provider_code} · {item.model.id}</strong><span style={{ color: '#86efac', fontSize: 12 }}>Sugestão heurística, não pontuação de compatibilidade</span><span style={{ color: '#cbd5e1', fontSize: 12 }}>{item.contribution}</span></button>)}</div>}
+                {agentForm.modelId && <div style={{ padding: 10, borderRadius: 8, background: '#102039', border: agentCompatibility.level === 'compatible' ? '1px solid #16a34a' : '1px solid #d97706' }}><strong>{agentCompatibility.title}</strong><p style={{ margin: '5px 0 0', color: '#cbd5e1', fontSize: 12, lineHeight: 1.5 }}>{agentCompatibility.detail}</p></div>}
+              </section>
+              <section style={{ display: 'grid', gap: 7, padding: 12, border: '1px solid #40536b', borderRadius: 10, background: '#0b1d33' }}><strong style={{ color: '#86efac' }}>Prompt profissional gerado automaticamente</strong><pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', margin: 0, padding: 10, borderRadius: 8, background: '#102039', color: '#e2e8f0', fontSize: 12, lineHeight: 1.5 }}>{generatedAgentPrompt}</pre></section>
+              <div style={{ padding: 10, border: '1px dashed #64748b', borderRadius: 9, color: '#cbd5e1', fontSize: 12 }}>Produtos só serão associados na etapa contratual, usando produtos oficiais existentes e activos.</div>
+              <div style={{ display: 'flex', gap: 9, flexWrap: 'wrap' }}><button type="submit" style={primaryButton}>Guardar proposta local</button><button type="button" style={lightButton} onClick={() => setAgentFormOpen(false)}>Fechar cadastro</button></div>
+            </form>}
           </> : null}
-          {screen.type === 'aiFeature' && screen.featureId === 'associations' ? <div style={{ display: 'grid', gap: 9, marginTop: 15 }}>{agents.map(agent => <div key={agent.id} style={{ padding: 12, border: '1px solid #475569', borderRadius: 9 }}><strong>{agent.name}</strong><p style={{ margin: '5px 0', color: '#cbd5e1', fontSize: 13 }}>{(agent.products || []).length} produto(s) associado(s)</p><button type="button" style={lightButton} onClick={() => go({ type: 'agent', agentId: agent.id })}>Gerir associações</button></div>)}</div> : null}
-          {screen.type === 'systemFeature' && screen.featureId === 'catalog' ? <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 10, marginTop: 15 }}>{products.map(product => <article key={product.id} style={{ padding: 14, border: orangeBorder, borderRadius: 10, background: '#102039' }}><strong>{product.name}</strong><p style={{ color: '#cbd5e1', fontSize: 13 }}>{product.description}</p><small style={{ color: '#fbbf24' }}>Registo demonstrativo, não sincronizado</small></article>)}</div> : null}
+          {screen.type === 'aiFeature' && screen.featureId === 'associations' ? <div style={{ marginTop: 15, padding: 14, border: '1px dashed #64748b', borderRadius: 10, color: '#cbd5e1' }}>Ainda não existem associações oficiais. As associações só poderão ser criadas entre agentes aprovados e produtos ou módulos registados no catálogo oficial.</div> : null}
+          {screen.type === 'systemFeature' && screen.featureId === 'catalog' ? <div style={{ marginTop: 15, padding: 14, border: '1px dashed #64748b', borderRadius: 10, color: '#cbd5e1' }}>O catálogo está sem produtos demonstrativos. Os produtos oficiais serão apresentados apenas quando forem registados e validados na fonte administrativa.</div> : null}
           {screen.type === 'systemFeature' && screen.featureId === 'modules' ? <div style={{ marginTop: 15, padding: 14, border: '1px dashed #f59e0b', borderRadius: 10, color: '#cbd5e1' }}>Os módulos serão registados por produto e disponibilizados às empresas a partir do catálogo central. A tabela e as políticas Supabase ainda precisam de ser confirmadas.</div> : null}
           {screen.type === 'systemFeature' && screen.featureId === 'companies' ? <div style={{ marginTop: 15, padding: 14, border: '1px dashed #f59e0b', borderRadius: 10, color: '#cbd5e1' }}>Esta área irá gerir a atribuição de produtos e módulos às empresas clientes, incluindo plano, estado e histórico de acesso.</div> : null}
           {screen.type === 'systemFeature' && ['versions', 'services'].includes(screen.featureId) ? <div style={{ marginTop: 15, padding: 14, border: '1px dashed #f59e0b', borderRadius: 10, color: '#cbd5e1' }}>Painel de trabalho preparado. Os dados de versões e disponibilidade serão ligados às tabelas e serviços reais na próxima fase.</div> : null}
         </section>
       )}
 
-      {agentFormOpen && (
-        <form onSubmit={saveAgent} style={{ ...cardBase, border: greenBorder, display: 'grid', gap: 12 }}>
-          <div>
-            <p style={{ margin: '0 0 6px', color: '#86efac', fontSize: 11, fontWeight: 800, letterSpacing: 1.3 }}>CONFIGURAÇÃO DO AGENTE</p>
-            <h2 style={{ margin: '0 0 6px', color: '#fff' }}>{editingAgentId ? 'Personalizar agente' : 'Criar novo agente'}</h2>
-            <p style={{ margin: 0, color: '#cbd5e1' }}>Defina a identidade, o objetivo e as instruções do agente. Será guardado como rascunho local.</p>
-          </div>
-          <label style={{ display: 'grid', gap: 6 }}>Nome<input required style={fieldStyle} value={agentForm.name} onChange={e => setAgentForm({ ...agentForm, name: e.target.value })} /></label>
-          <label style={{ display: 'grid', gap: 6 }}>Especialidade<input style={fieldStyle} value={agentForm.subtitle} onChange={e => setAgentForm({ ...agentForm, subtitle: e.target.value })} /></label>
-          <label style={{ display: 'grid', gap: 6 }}>Descrição<textarea required rows={3} style={fieldStyle} value={agentForm.description} onChange={e => setAgentForm({ ...agentForm, description: e.target.value })} /></label>
-          <label style={{ display: 'grid', gap: 6 }}>Instruções principais<textarea required rows={5} style={fieldStyle} value={agentForm.instructions} onChange={e => setAgentForm({ ...agentForm, instructions: e.target.value })} /></label>
-          <label style={{ display: 'grid', gap: 6 }}>Modelo pretendido (opcional)<input style={fieldStyle} value={agentForm.model} onChange={e => setAgentForm({ ...agentForm, model: e.target.value })} placeholder="Será associado ao catálogo de modelos quando integrado" /></label>
-          <div style={{ display: 'flex', gap: 9, flexWrap: 'wrap' }}><button type="submit" style={primaryButton}>Guardar rascunho</button><button type="button" style={lightButton} onClick={() => setAgentFormOpen(false)}>Cancelar</button></div>
-        </form>
-      )}
       {notice && <div role="status" style={{ padding: 12, borderRadius: 9, background: '#102d22', border: greenBorder, color: '#bbf7d0' }}>{notice}</div>}
-      <p style={{ color: '#94a3b8', fontSize: 11, margin: 0 }}>A leitura administrativa do Supabase está preparada nesta versão. Os quatro agentes predefinidos e os rascunhos continuam locais e separados dos agentes remotos. Esta fase não executa INSERT, UPDATE, DELETE, operações Vault, aprovações, publicações nem execuções de agentes.</p>
+      <p style={{ color: '#94a3b8', fontSize: 11, margin: 0 }}>A leitura administrativa do Supabase está preparada nesta versão. Não existem agentes nem produtos demonstrativos. As propostas guardadas neste navegador permanecem separadas dos registos remotos. O cadastro oficial, as associações, contratos, aprovações e activações dependem de implementação e validação próprias. Esta fase não executa INSERT, UPDATE, DELETE, operações Vault, aprovações, publicações nem execuções de agentes.</p>
     </section>
   );
 }
@@ -4453,6 +4728,108 @@ function FounderPortal({ session, onExit }) {
     </main>
   );
 }
+function AiSubmitterPortal({ session, onExit }) {
+  const [models, setModels] = useState([]);
+  const [form, setForm] = useState({ name: '', agentCode: '', description: '', instructions: '', modelId: '', riskLevel: 'moderate' });
+  const [busy, setBusy] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [message, setMessage] = useState({ type: '', text: '' });
+
+  useEffect(() => {
+    let active = true;
+    async function loadModels() {
+      try {
+        const { data, error } = await supabase
+          .rpc('list_active_ai_models_for_submitter');
+        if (error) throw error;
+        if (active) setModels(data || []);
+      } catch (error) {
+        if (active) setMessage({ type: 'error', text: error?.message || 'Não foi possível consultar modelos activos.' });
+      } finally {
+        if (active) setLoading(false);
+      }
+    }
+    loadModels();
+    return () => { active = false; };
+  }, []);
+
+  const update = (key, value) => setForm(current => ({ ...current, [key]: value }));
+
+  const submit = async event => {
+    event.preventDefault();
+    const name = form.name.trim();
+    const code = form.agentCode.trim().toLowerCase();
+    const description = form.description.trim();
+    const instructions = form.instructions.trim();
+    if (name.length < 2 || name.length > 120) return setMessage({ type: 'error', text: 'O nome deve ter entre 2 e 120 caracteres.' });
+    if (!/^[a-z][a-z0-9_]{2,63}$/.test(code)) return setMessage({ type: 'error', text: 'O código deve começar por letra e conter 3 a 64 caracteres: letras minúsculas, números ou underscore.' });
+    if (description.length < 10 || description.length > 2000) return setMessage({ type: 'error', text: 'A descrição deve ter entre 10 e 2000 caracteres.' });
+    if (instructions.length < 10 || instructions.length > 12000) return setMessage({ type: 'error', text: 'As instruções devem ter entre 10 e 12000 caracteres.' });
+    if (form.modelId && !models.some(model => model.id === form.modelId)) return setMessage({ type: 'error', text: 'Seleccione um modelo activo da lista.' });
+    setBusy(true);
+    setMessage({ type: '', text: '' });
+    try {
+      const { data, error } = await supabase.rpc('submit_ai_admin_agent_proposal', {
+        p_name: name,
+        p_agent_code: code,
+        p_description: description,
+        p_instructions: instructions,
+        p_model_id: form.modelId || null,
+        p_risk_level: form.riskLevel
+      });
+      if (error) throw error;
+      if (data?.success !== true || !data?.approval_request_id) throw new Error('O servidor não confirmou a submissão da proposta.');
+      setMessage({ type: 'success', text: 'Proposta submetida para revisão do Administrador Principal. O agente permanece em rascunho e não pode executar nem ser activado.' });
+      setForm({ name: '', agentCode: '', description: '', instructions: '', modelId: '', riskLevel: 'moderate' });
+    } catch (error) {
+      setMessage({ type: 'error', text: error?.message || 'Não foi possível submeter a proposta. Confirme se o mecanismo foi instalado e autorizado.' });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <main className="login">
+      <section className="loginbox" style={{ width: '100%', maxWidth: 760, boxSizing: 'border-box' }}>
+        <Brand />
+        <p className="eyebrow">XAVISSA AI · SUBMISSÃO</p>
+        <h1>Proposta de agente IA</h1>
+        <p className="muted">Sessão: {session?.user?.email || session?.user?.id}. Submeta uma proposta para avaliação. A submissão não cria autorização de execução nem activa o agente.</p>
+        <form onSubmit={submit} style={{ display: 'grid', gap: 12 }}>
+          <label style={{ display: 'grid', gap: 5 }}>Nome do agente
+            <input required maxLength={120} value={form.name} onChange={event => update('name', event.target.value)} />
+          </label>
+          <label style={{ display: 'grid', gap: 5 }}>Código único
+            <input required maxLength={64} value={form.agentCode} onChange={event => update('agentCode', event.target.value.toLowerCase().replace(/[^a-z0-9_]/g, '_'))} placeholder="exemplo_agente_ia" />
+          </label>
+          <label style={{ display: 'grid', gap: 5 }}>Descrição funcional
+            <textarea required minLength={10} maxLength={2000} rows={4} value={form.description} onChange={event => update('description', event.target.value)} />
+          </label>
+          <label style={{ display: 'grid', gap: 5 }}>Instruções e limites do agente
+            <textarea required minLength={10} maxLength={12000} rows={6} value={form.instructions} onChange={event => update('instructions', event.target.value)} />
+          </label>
+          <label style={{ display: 'grid', gap: 5 }}>Modelo de IA activo
+            <select value={form.modelId} onChange={event => update('modelId', event.target.value)} style={fieldStyle}>
+              <option value="">A definir pelo revisor</option>
+              {models.map(model => <option key={model.id} value={model.id}>{model.model_name || model.model_code || model.id}</option>)}
+            </select>
+            <small className="muted">{loading ? 'A consultar modelos...' : 'A selecção é uma recomendação sujeita a revisão.'}</small>
+          </label>
+          <label style={{ display: 'grid', gap: 5 }}>Nível de risco proposto
+            <select value={form.riskLevel} onChange={event => update('riskLevel', event.target.value)} style={fieldStyle}>
+              <option value="low">Baixo</option><option value="moderate">Moderado</option><option value="high">Alto</option><option value="critical">Crítico</option>
+            </select>
+          </label>
+          <button className="primary" type="submit" disabled={busy}>{busy ? 'A submeter...' : 'Submeter para revisão'}</button>
+        </form>
+        {message.text && <div className="notice" role="status">{message.text}</div>}
+        <div className="secure"><ShieldCheck size={15} /> Acesso limitado. Aprovação e activação continuam reservadas ao fluxo administrativo autorizado.</div>
+        <button className="primary" type="button" onClick={onExit}><LogOut size={17} /> Terminar sessão</button>
+      </section>
+    </main>
+  );
+}
+
 /* VERIFICAÇÃO DE PERMISSÕES */
 
 function AccessControl({ session, onExit }) {
@@ -4505,7 +4882,26 @@ function AccessControl({ session, onExit }) {
           platformResult.data === true &&
           primaryResult.data === true;
 
-        if (active) setStatus(authorized ? 'authorized' : 'denied');
+        if (authorized) {
+          if (active) setStatus('authorized');
+          return;
+        }
+
+        const submitterResult = await supabase
+          .from('ai_admin_submitters')
+          .select('status')
+          .eq('user_id', session.user.id)
+          .maybeSingle();
+
+        if (submitterResult.error) {
+          // Migração ainda não instalada ou acesso indisponível: não conceder acesso.
+          if (active) setStatus('denied');
+          return;
+        }
+
+        if (active) {
+          setStatus(submitterResult.data?.status === 'active' ? 'submitter' : 'denied');
+        }
       } catch {
         // Falha de verificação nunca concede acesso ao painel.
         if (active) setStatus('blocked');
@@ -4556,6 +4952,10 @@ function AccessControl({ session, onExit }) {
         </section>
       </main>
     );
+  }
+
+  if (status === 'submitter') {
+    return <AiSubmitterPortal session={session} onExit={onExit} />;
   }
 
   if (status === 'denied') {

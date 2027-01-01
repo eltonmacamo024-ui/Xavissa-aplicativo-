@@ -1,4 +1,8 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { buildInferenceRequest, parseInferenceResponse } from "./backend/source/inference-protocol.mjs";
+import { fetchAllModelPages } from "./backend/source/model-pagination.mjs";
+import { writeInferenceAudit, writeInferenceAuditRequired } from "./backend/source/audit.mjs";
+import { deleteVaultSecretBestEffort } from "./backend/source/vault-operations.mjs";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SUPABASE_ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY")!;
@@ -107,7 +111,7 @@ function validSecret(value: unknown): value is string {
 }
 
 async function writeAudit(
-  adminClient: ReturnType<typeof createClient>,
+  adminClient: any,
   record: Record<string, unknown>,
 ) {
   const { error } = await adminClient
@@ -177,7 +181,7 @@ type ProviderCredentialResult =
   | { apiKey: string; errorResponse?: never };
 
 async function getProviderCredential(
-  adminClient: ReturnType<typeof createClient>,
+  adminClient: any,
   providerId: string,
   origin: string | null,
   purpose: "connection" | "models",
@@ -246,8 +250,202 @@ async function getProviderCredential(
   return { apiKey };
 }
 
+async function testModelInference(
+  adminClient: any,
+  providerId: string,
+  userId: string,
+  modelId: unknown,
+  prompt: unknown,
+  origin: string | null,
+) {
+  if (typeof modelId !== "string" || !/^[a-zA-Z0-9._:/-]{1,180}$/.test(modelId)) {
+    return response({ error: "Identificador de modelo inválido." }, 400, origin);
+  }
+  if (typeof prompt !== "string" || !prompt.trim() || prompt.length > 4000) {
+    return response({ error: "A mensagem de teste deve conter entre 1 e 4.000 caracteres." }, 400, origin);
+  }
+
+  const { data: provider, error: providerError } = await adminClient
+    .from("ai_providers")
+    .select("id, provider_code, api_base_url")
+    .eq("id", providerId)
+    .single();
+  if (providerError || !provider) return response({ error: "Fornecedor não encontrado." }, 404, origin);
+
+  const adapter = getProviderAdapter(provider.provider_code);
+  if (!adapter) return response({ error: "Este fornecedor ainda não possui um adaptador oficial suportado." }, 400, origin);
+  if (provider.api_base_url !== adapter.canonicalBaseUrl) {
+    return response({ error: "O endereço API configurado não corresponde ao endpoint autorizado." }, 400, origin);
+  }
+  if (adapter.code === "google" && !/^models\/[a-zA-Z0-9._-]{1,150}$/.test(modelId)) {
+    return response({ error: "Identificador Gemini inválido. Seleccione um modelo do catálogo." }, 400, origin);
+  }
+  if (adapter.code !== "google" && !/^[a-zA-Z0-9._:-]{1,160}$/.test(modelId)) {
+    return response({ error: "Identificador de modelo inválido." }, 400, origin);
+  }
+
+  const credentialResult = await getProviderCredential(adminClient, providerId, origin, "connection");
+  if (credentialResult.errorResponse) return credentialResult.errorResponse;
+  const apiKey = credentialResult.apiKey!;
+
+  // Persist intent before contacting the provider catalogue or inference endpoint.
+  // The prompt and credential are deliberately excluded from the audit payload.
+  const inferenceRequestId = crypto.randomUUID();
+  try {
+    await writeInferenceAuditRequired(adminClient, {
+      provider_id: providerId,
+      user_id: userId,
+      action: "model_inference_test_requested",
+      entity_type: "ai_model",
+      new_data: {
+        request_id: inferenceRequestId,
+        model_id: modelId,
+        provider_code: adapter.code,
+        phase: "requested",
+        requested_at: new Date().toISOString(),
+      },
+    });
+  } catch {
+    return response({
+      error: "O teste foi bloqueado porque não foi possível registar a auditoria.",
+      code: "INFERENCE_AUDIT_UNAVAILABLE",
+    }, 503, origin);
+  }
+
+  const recordPreInferenceFailure = async (code: string) => {
+    try {
+      await writeInferenceAuditRequired(adminClient, {
+        provider_id: providerId,
+        user_id: userId,
+        action: "model_inference_test_failed",
+        entity_type: "ai_model",
+        new_data: {
+          request_id: inferenceRequestId,
+          model_id: modelId,
+          provider_code: adapter.code,
+          phase: "failed",
+          failure_code: code,
+          failed_at: new Date().toISOString(),
+        },
+      });
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
+  const catalogueController = new AbortController();
+  const catalogueTimeout = setTimeout(() => catalogueController.abort(), 15000);
+  try {
+    const catalogue = await fetchAllModelPages({
+      providerCode: adapter.code,
+      modelsUrl: adapter.modelsUrl,
+      maxPages: 10,
+      maxItems: 10000,
+      fetchPage: async (pageUrl: string) => {
+        const pageResponse = await fetch(pageUrl, {
+          method: "GET",
+          headers: { ...adapter.authHeaders(apiKey), Accept: "application/json" },
+          signal: catalogueController.signal,
+          redirect: "error",
+        });
+        if (!pageResponse.ok) {
+          const status = pageResponse.status;
+          await pageResponse.body?.cancel();
+          return { ok: false, status, payload: null };
+        }
+        return { ok: true, status: pageResponse.status, payload: await pageResponse.json() };
+      },
+    });
+    if ("error" in catalogue) {
+      const auditRecorded = await recordPreInferenceFailure("MODEL_CATALOG_REQUEST_FAILED");
+      return response({ error: "Não foi possível validar o modelo no catálogo do fornecedor.", http_status: catalogue.status, audit_recorded: auditRecorded }, 502, origin);
+    }
+    if (catalogue.truncated) {
+      const auditRecorded = await recordPreInferenceFailure("MODEL_CATALOG_INCOMPLETE");
+      return response({
+        error: "O catálogo do fornecedor excedeu o limite de páginas desta validação. Não é possível confirmar este modelo com segurança.",
+        code: "MODEL_CATALOG_INCOMPLETE",
+        audit_recorded: auditRecorded,
+      }, 503, origin);
+    }
+    if (!catalogue.items.some((item: any) => (adapter.code === "google" ? item.name === modelId : item.id === modelId))) {
+      const auditRecorded = await recordPreInferenceFailure("MODEL_NOT_IN_PROVIDER_CATALOG");
+      return response({ error: "O modelo seleccionado não consta do catálogo disponível para esta credencial.", audit_recorded: auditRecorded }, 400, origin);
+    }
+  } catch (error) {
+    const timedOut = error instanceof Error && error.name === "AbortError";
+    const auditRecorded = await recordPreInferenceFailure(timedOut ? "MODEL_CATALOG_TIMEOUT" : "MODEL_CATALOG_VALIDATION_ERROR");
+    return response({ error: timedOut ? "A validação do catálogo excedeu 15 segundos." : "Falha ao validar o modelo no catálogo do fornecedor.", audit_recorded: auditRecorded }, 502, origin);
+  } finally {
+    clearTimeout(catalogueTimeout);
+  }
+
+  const inferenceRequest = buildInferenceRequest(adapter.code, modelId, prompt.trim(), apiKey);
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 45000);
+  let result: Record<string, unknown>;
+  try {
+    const apiResponse = await fetch(inferenceRequest.endpoint, {
+      method: "POST",
+      headers: inferenceRequest.headers,
+      body: JSON.stringify(inferenceRequest.body),
+      signal: controller.signal,
+      redirect: "error",
+    });
+    const payload = await apiResponse.json().catch(() => ({}));
+    if (!apiResponse.ok) {
+      const providerMessage = payload?.error?.message ?? payload?.message;
+      result = {
+        success: false,
+        http_status: apiResponse.status,
+        error: typeof providerMessage === "string" ? providerMessage.slice(0, 500) : "O fornecedor recusou o pedido.",
+        model: modelId,
+      };
+    } else {
+      const parsed = parseInferenceResponse(adapter.code, payload, modelId);
+      result = {
+        success: parsed.success,
+        model: parsed.model,
+        response: parsed.response,
+        usage: parsed.usage,
+        http_status: apiResponse.status,
+        response_id: parsed.responseId,
+        ...(parsed.error ? { error: parsed.error } : {}),
+      };
+    }
+  } catch (error) {
+    result = {
+      success: false,
+      model: modelId,
+      error: error instanceof Error && error.name === "AbortError"
+        ? "O teste excedeu o limite de 45 segundos."
+        : "Não foi possível concluir a chamada ao modelo.",
+    };
+  } finally {
+    clearTimeout(timeout);
+  }
+
+  const auditResult = await writeInferenceAudit(adminClient, {
+    provider_id: providerId,
+    user_id: userId,
+    action: "model_inference_tested",
+    entity_type: "ai_model",
+    new_data: {
+      request_id: inferenceRequestId,
+      model_id: modelId,
+      provider_code: adapter.code,
+      phase: "completed",
+      success: result.success === true,
+      http_status: result.http_status ?? null,
+      tested_at: new Date().toISOString(),
+    },
+  });
+  return response({ ...result, audit_recorded: auditResult.recorded }, 200, origin);
+}
+
 async function testProviderConnection(
-  adminClient: ReturnType<typeof createClient>,
+  adminClient: any,
   providerId: string,
   userId: string,
   origin: string | null,
@@ -397,7 +595,7 @@ async function testProviderConnection(
 }
 
 async function listAvailableModels(
-  adminClient: ReturnType<typeof createClient>,
+  adminClient: any,
   providerId: string,
   origin: string | null,
 ) {
@@ -439,26 +637,43 @@ async function listAvailableModels(
   const timeout = setTimeout(() => controller.abort(), 15000);
 
   try {
-    const apiResponse = await fetch(adapter.modelsUrl, {
-      method: "GET",
-      headers: {
-        ...adapter.authHeaders(apiKey),
-        Accept: "application/json",
+    const catalogue = await fetchAllModelPages({
+      providerCode: adapter.code,
+      modelsUrl: adapter.modelsUrl,
+      maxPages: 10,
+      maxItems: 10000,
+      fetchPage: async (pageUrl: string) => {
+        const apiResponse = await fetch(pageUrl, {
+          method: "GET",
+          headers: {
+            ...adapter.authHeaders(apiKey),
+            Accept: "application/json",
+          },
+          signal: controller.signal,
+          redirect: "error",
+        });
+        if (!apiResponse.ok) {
+          const status = apiResponse.status;
+          await apiResponse.body?.cancel();
+          return { ok: false, status, payload: null };
+        }
+        return {
+          ok: true,
+          status: apiResponse.status,
+          payload: await apiResponse.json(),
+        };
       },
-      signal: controller.signal,
-      redirect: "error",
     });
 
-    if (!apiResponse.ok) {
-      const status = apiResponse.status;
-      await apiResponse.body?.cancel();
+    if ("error" in catalogue) {
+      const status = catalogue.status;
       const message = status === 401
         ? `${adapter.label} rejeitou a credencial.`
         : status === 403
         ? `${adapter.label} recusou o acesso a esta operação.`
         : status === 429
         ? `${adapter.label} aplicou um limite de pedidos ou quota.`
-        : `${adapter.label} devolveu um erro HTTP ${status}.`;
+        : `${adapter.label} devolveu um erro HTTP ${status} ao consultar os modelos.`;
       return response(
         { success: false, error: message, http_status: status },
         status === 429 ? 429 : 502,
@@ -466,14 +681,11 @@ async function listAvailableModels(
       );
     }
 
-    const payload = await apiResponse.json();
     let models: Record<string, unknown>[] = [];
+    const rows = catalogue.items;
 
     if (adapter.code === "openai") {
-      if (!payload || !Array.isArray(payload.data)) {
-        return response({ error: "A resposta da OpenAI não tem o formato esperado." }, 502, origin);
-      }
-      models = payload.data
+      models = rows
         .filter((item: unknown) => item && typeof item === "object" && typeof (item as Record<string, unknown>).id === "string")
         .map((item: Record<string, unknown>) => ({
           id: item.id,
@@ -482,10 +694,7 @@ async function listAvailableModels(
           owned_by: typeof item.owned_by === "string" ? item.owned_by : null,
         }));
     } else if (adapter.code === "anthropic") {
-      if (!payload || !Array.isArray(payload.data)) {
-        return response({ error: "A resposta da Anthropic não tem o formato esperado." }, 502, origin);
-      }
-      models = payload.data
+      models = rows
         .filter((item: unknown) => item && typeof item === "object" && typeof (item as Record<string, unknown>).id === "string")
         .map((item: Record<string, unknown>) => ({
           id: item.id,
@@ -494,10 +703,7 @@ async function listAvailableModels(
           type: typeof item.type === "string" ? item.type : "model",
         }));
     } else {
-      if (!payload || !Array.isArray(payload.models)) {
-        return response({ error: "A resposta do Google Gemini não tem o formato esperado." }, 502, origin);
-      }
-      models = payload.models
+      models = rows
         .filter((item: unknown) => item && typeof item === "object" && typeof (item as Record<string, unknown>).name === "string")
         .map((item: Record<string, unknown>) => ({
           id: item.name,
@@ -517,6 +723,10 @@ async function listAvailableModels(
       provider: adapter.code,
       count: models.length,
       models,
+      pagination: {
+        pages_fetched: catalogue.pagesFetched,
+        truncated: catalogue.truncated,
+      },
     }, 200, origin);
   } catch (error) {
     const timedOut = error instanceof Error && error.name === "AbortError";
@@ -911,13 +1121,14 @@ if (
         );
       }
 
+      const changesRecord = changes as Record<string, unknown>;
       const allowedFields = [
         "provider_name",
         "description",
         "api_base_url",
         "integration_type",
       ];
-      const unknownFields = Object.keys(changes).filter(
+      const unknownFields = Object.keys(changesRecord).filter(
         (field) => !allowedFields.includes(field),
       );
 
@@ -935,8 +1146,8 @@ if (
       const cleanChanges: Record<string, unknown> = {};
 
       for (const field of allowedFields) {
-        if (Object.prototype.hasOwnProperty.call(changes, field)) {
-          cleanChanges[field] = changes[field];
+        if (Object.prototype.hasOwnProperty.call(changesRecord, field)) {
+          cleanChanges[field] = changesRecord[field];
         }
       }
 
@@ -1295,17 +1506,10 @@ if (error) throw error;
           .single();
 
       if (insertError || !credential) {
-        const { error: cleanupError } =
-          await adminClient.rpc("ai_vault_delete_secret", {
-            p_secret_id: secretId,
-          });
-
-        if (cleanupError) {
-          console.error(
-            "VAULT CLEANUP ERROR:",
-            cleanupError.message,
-          );
-        }
+        await deleteVaultSecretBestEffort(
+          adminClient,
+          secretId,
+        );
 
         console.error(
           "CREDENTIAL INSERT ERROR:",
@@ -1532,6 +1736,21 @@ if (error) throw error;
     // ==================================================
     // TESTAR LIGAÇÃO AO FORNECEDOR
     // ==================================================
+
+    if (action === "test_model_inference") {
+      const { provider_id, model_id, prompt } = body;
+      if (!validUuid(provider_id)) {
+        return response({ error: "Identificador de fornecedor inválido." }, 400, origin);
+      }
+      return await testModelInference(
+        adminClient,
+        provider_id,
+        user.id,
+        model_id,
+        prompt,
+        origin,
+      );
+    }
 
     if (action === "test_provider_connection") {
       const { provider_id } = body;

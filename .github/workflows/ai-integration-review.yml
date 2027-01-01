@@ -1,0 +1,53 @@
+name: AI Integration Review
+
+on:
+  push:
+    branches:
+      - integration/ai-provider-approval-review
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  frontend-build:
+    name: Frontend production build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+      - name: Build frontend
+        run: npm run build
+
+  helper-tests:
+    name: Offline AI backend helper tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Run helper tests
+        run: node --test tests/ai-backend-helpers.test.mjs
+
+  deno-check:
+    name: Official Edge Function type check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: "Install npm dependencies for Deno npm resolution"
+        run: npm install --no-audit --no-fund
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Check official AI admin Edge Function
+        run: deno check --node-modules-dir=auto index.ts
