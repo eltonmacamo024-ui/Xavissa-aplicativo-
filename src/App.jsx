@@ -2928,7 +2928,9 @@ function Sistemas() {
     ];
     const results = await Promise.all(sources.map(async ([key, table]) => {
       try {
-        const { data, error } = await supabase.from(table).select('*').limit(100);
+        const query = supabase.from(table).select('*');
+        const orderedQuery = table === 'ai_provider_approval_requests' ? query.order('created_at', { ascending: false }) : query;
+        const { data, error } = await orderedQuery.limit(100);
         return { key, data: data || [], error: error?.message || '' };
       } catch (error) {
         return { key, data: [], error: error?.message || 'Falha na consulta.' };
@@ -3281,15 +3283,17 @@ function Sistemas() {
                   </form>}
                   {(remoteAi.data.providerApprovals || []).filter(item => ['pending', 'approved'].includes(item.status)).map(request => {
                      const busy = providerApprovalBusyId === request.provider_id;
+                     const expired = !request.expires_at || new Date(request.expires_at).getTime() <= Date.now();
+                     const displayStatus = expired ? 'expired' : request.status;
                      return <section key={request.id} style={{ display: 'grid', gap: 7, padding: 11, border: '1px solid #64748b', borderRadius: 9, background: '#0b1d33' }}>
                        <strong>Pedido de activação · {(remoteAi.data.providers || []).find(p => p.id === request.provider_id)?.provider_name || request.provider_id}</strong>
-                       <small style={{ color: '#cbd5e1' }}>Estado: {request.status} · Expira: {request.expires_at ? new Date(request.expires_at).toLocaleString() : 'N/D'}</small>
+                       <small style={{ color: '#cbd5e1' }}>Estado: {displayStatus} · Expira: {request.expires_at ? new Date(request.expires_at).toLocaleString() : 'N/D'}</small>
                        <small style={{ color: '#cbd5e1' }}>Justificação: {request.request_reason}</small>
-                       {request.status === 'pending' && remoteAi.diagnostics?.primaryAdmin === true && request.requested_by !== remoteAi.diagnostics?.userId && <div style={{ display: 'flex', gap: 7, flexWrap: 'wrap' }}>
+                       {!expired && request.status === 'pending' && remoteAi.diagnostics?.primaryAdmin === true && request.requested_by !== remoteAi.diagnostics?.userId && <div style={{ display: 'flex', gap: 7, flexWrap: 'wrap' }}>
                          <button type="button" style={primaryButton} disabled={busy} onClick={() => reviewProviderActivation(request, 'approved')}>Aprovar</button>
                          <button type="button" style={lightButton} disabled={busy} onClick={() => reviewProviderActivation(request, 'rejected')}>Rejeitar</button>
                        </div>}
-                       {request.status === 'approved' && remoteAi.diagnostics?.primaryAdmin === true && <button type="button" style={primaryButton} disabled={busy || request.requested_by === remoteAi.diagnostics?.userId} title={request.requested_by === remoteAi.diagnostics?.userId ? 'O solicitante não pode executar o próprio pedido.' : 'Executar activação aprovada'} onClick={() => executeProviderActivation(request)}>{request.requested_by === remoteAi.diagnostics?.userId ? 'Solicitante não pode executar' : 'Confirmar e executar activação'}</button>}
+                       {!expired && request.status === 'approved' && remoteAi.diagnostics?.primaryAdmin === true && <button type="button" style={primaryButton} disabled={busy || request.requested_by === remoteAi.diagnostics?.userId} title={request.requested_by === remoteAi.diagnostics?.userId ? 'O solicitante não pode executar o próprio pedido.' : 'Executar activação aprovada'} onClick={() => executeProviderActivation(request)}>{request.requested_by === remoteAi.diagnostics?.userId ? 'Solicitante não pode executar' : 'Confirmar e executar activação'}</button>}
                      </section>;
                    })}
                    (remoteAi.data.providers || []).length === 0 && <div style={{ padding: 14, border: '1px dashed #64748b', borderRadius: 10, color: '#cbd5e1' }}>Ainda não existem fornecedores registados. Use “Registar fornecedor” para adicionar um fornecedor real.</div>}
