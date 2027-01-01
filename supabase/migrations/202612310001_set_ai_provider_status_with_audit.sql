@@ -22,6 +22,13 @@ begin
     raise exception 'Invalid provider status' using errcode = '22023';
   end if;
 
+  -- Activation remains blocked until the approved human-review workflow is
+  -- implemented and verified end-to-end.
+  if p_status = 'active' then
+    raise exception 'A valid human approval is required to activate a provider'
+      using errcode = '42501';
+  end if;
+
   if auth.uid() is null or auth.uid() <> p_actor_user_id then
     raise exception 'Authenticated actor does not match request identity'
       using errcode = '42501';
