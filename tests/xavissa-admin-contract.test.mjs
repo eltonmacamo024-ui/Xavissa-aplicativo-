@@ -61,12 +61,14 @@ test("service role key is not exposed to the frontend", () => {
   assert.doesNotMatch(frontend, /SUPABASE_SERVICE_ROLE_KEY|service_role/i);
 });
 
-test("provider activation and deactivation are available to the authenticated primary admin", () => {
+test("provider activation remains blocked until a valid human approval workflow exists", () => {
   const statusStart = backend.indexOf('if (action === "set_provider_status")');
   const statusEnd = backend.indexOf("// REGISTAR NOVA CREDENCIAL", statusStart);
   assert.ok(statusStart >= 0 && statusEnd > statusStart);
   const statusBlock = backend.slice(statusStart, statusEnd);
   assert.match(statusBlock, /"active"/);
+  assert.match(statusBlock, /HUMAN_APPROVAL_REQUIRED/);
+  assert.match(statusBlock, /status === "active"/);
   assert.match(statusBlock, /"inactive"/);
   assert.ok(statusBlock.includes('userClient.rpc('));
   assert.ok(statusBlock.includes('"set_ai_provider_status_with_audit"'));
@@ -80,7 +82,8 @@ test("provider activation and deactivation are available to the authenticated pr
 test("active application exposes provider activation and deactivation controls", async () => {
   const app = await readFile(new URL("../src/App.jsx", import.meta.url), "utf8");
   assert.match(app, /action: 'set_provider_status'/);
-  assert.match(app, /Activar fornecedor/);
+  assert.match(app, /Activação requer aprovação/);
+  assert.ok(app.includes("provider.status !== 'active'"));
   assert.match(app, /Desactivar fornecedor/);
   assert.match(app, /changeProviderStatus/);
 });
