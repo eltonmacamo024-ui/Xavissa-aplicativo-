@@ -3004,6 +3004,7 @@ function Sistemas() {
   useEffect(() => { loadRemoteAi(); }, []);
   const [screenStack, setScreenStack] = useState([{ type: 'home' }]);
   const [agentFormOpen, setAgentFormOpen] = useState(false);
+  const [selectedAgentsSection, setSelectedAgentsSection] = useState(null);
   const [editingAgentId, setEditingAgentId] = useState(null);
   const [agentForm, setAgentForm] = useState({ name: '', subtitle: '', description: '', modelProviderId: '', modelId: '' });
   const [notice, setNotice] = useState('');
@@ -3439,6 +3440,35 @@ function Sistemas() {
             </>}
           </div>}
           {screen.type === 'aiFeature' && screen.featureId === 'agents' ? <>
+            {!selectedAgentsSection ? <section style={{ display: 'grid', gap: 14, marginTop: 18 }}>
+              <div><h2 style={{ margin: '0 0 6px' }}>Centro de gestão de agentes</h2><p style={{ margin: 0, color: '#cbd5e1', lineHeight: 1.5 }}>Seleccione uma área para gerir o ciclo de vida dos agentes. Cada área abre num painel próprio.</p></div>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(145px, 1fr))', gap: 10 }}>
+                {[
+                  ['registration','Registo de agentes','Criar e submeter propostas de agentes.','UserPlus'],
+                  ['models','Fornecedores e modelos','Consultar compatibilidade e escolher modelos.','BrainCircuit'],
+                  ['products','Associação de produtos','Definir produtos, funções e limites.','PackageCheck'],
+                  ['contract','Contratos e aprovação','Consultar condições e decisões administrativas.','FileCheck'],
+                  ['management','Gestão de agentes','Consultar estados e controlar activação.','Bot'],
+                  ['history','Histórico e actividade','Consultar decisões, alterações e relatórios.','History']
+                ].map(([id,title,description]) => <button key={id} type="button" onClick={() => setSelectedAgentsSection(id)} style={{ ...cardBase, border: greenBorder, minHeight: 145, display: 'grid', alignContent: 'start', gap: 8, textAlign: 'left', cursor: 'pointer' }}>
+                  <strong style={{ color: '#86efac', fontSize: 16 }}>{title}</strong><span style={{ color: '#cbd5e1', fontSize: 13, lineHeight: 1.45 }}>{description}</span><span style={{ color: '#86efac', fontSize: 12, fontWeight: 700 }}>Abrir painel →</span>
+                </button>)}
+              </div>
+            </section> : <section style={{ display: 'grid', gap: 12, marginTop: 18 }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
+                <div><p style={{ margin: '0 0 4px', color: '#86efac', fontSize: 11, fontWeight: 800, letterSpacing: 1.2 }}>CENTRO DE GESTÃO DE AGENTES</p><h2 style={{ margin: 0 }}>{({registration:'Registo de agentes',models:'Fornecedores e modelos',products:'Associação de produtos',contract:'Contratos e aprovação',management:'Gestão de agentes',history:'Histórico e actividade'})[selectedAgentsSection]}</h2></div>
+                <button type="button" style={lightButton} onClick={() => setSelectedAgentsSection(null)}><ArrowLeft size={14} style={{ verticalAlign:'middle', marginRight:6 }}/>Voltar à grelha</button>
+              </div>
+              <div style={{ padding: 14, border: '1px solid #40536b', borderRadius: 12, background: '#0b1d33', color: '#cbd5e1', lineHeight: 1.55 }}>
+                {selectedAgentsSection === 'registration' ? 'Área de registo seleccionada. O formulário actual permanece disponível abaixo nesta fase de reorganização.' :
+                 selectedAgentsSection === 'models' ? 'Área destinada à escolha de fornecedores e modelos recomendados. A ligação ao catálogo será organizada na fase seguinte.' :
+                 selectedAgentsSection === 'products' ? 'Área destinada à associação de produtos existentes e activos, com definição das funções e limites autorizados. Nenhuma associação será efectuada nesta fase.' :
+                 selectedAgentsSection === 'contract' ? 'Área destinada à leitura do contrato, aprovação ou rejeição fundamentada pelo Administrador Principal. Nenhuma decisão será executada nesta fase.' :
+                 selectedAgentsSection === 'management' ? 'Área destinada à gestão do estado do agente após aprovação: activação, desactivação, suspensão e arquivo. Não existem agentes activados por esta interface.' :
+                 'Área destinada à linha do tempo, decisões, alterações e relatórios de auditoria.'}
+              </div>
+            </section>}
+            {selectedAgentsSection === 'registration' && <>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap', margin: '18px 0 12px' }}><h3 style={{ margin: 0 }}>Agentes registados na plataforma</h3><button type="button" style={lightButton} onClick={loadRemoteAi} disabled={remoteAi.loading}>{remoteAi.loading ? 'A actualizar...' : 'Actualizar leitura'}</button></div>
             {(remoteAi.data?.agents || []).length ? <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: 10, marginBottom: 16 }}>
               {(remoteAi.data?.agents || []).map(agent => <article key={agent.id} style={{ ...cardBase, border: '1px solid #64748b' }}>
@@ -3480,6 +3510,7 @@ function Sistemas() {
               <div style={{ padding: 10, border: '1px dashed #64748b', borderRadius: 9, color: '#cbd5e1', fontSize: 12 }}>Produtos só serão associados na etapa contratual, usando produtos oficiais existentes e activos.</div>
               <div style={{ display: 'flex', gap: 9, flexWrap: 'wrap' }}><button type="submit" style={primaryButton}>Submeter cadastro oficial</button><button type="button" style={lightButton} onClick={() => setAgentFormOpen(false)}>Fechar cadastro</button></div>
             </form>}
+            </>}
           </> : null}
           {screen.type === 'aiFeature' && screen.featureId === 'associations' ? <div style={{ marginTop: 15, padding: 14, border: '1px dashed #64748b', borderRadius: 10, color: '#cbd5e1' }}>Ainda não existem associações oficiais. As associações só poderão ser criadas entre agentes aprovados e produtos ou módulos registados no catálogo oficial.</div> : null}
           {screen.type === 'systemFeature' && screen.featureId === 'catalog' ? <div style={{ marginTop: 15, padding: 14, border: '1px dashed #64748b', borderRadius: 10, color: '#cbd5e1' }}>O catálogo está sem produtos demonstrativos. Os produtos oficiais serão apresentados apenas quando forem registados e validados na fonte administrativa.</div> : null}
