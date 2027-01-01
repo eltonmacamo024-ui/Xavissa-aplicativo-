@@ -60,7 +60,8 @@ grant execute on function auth.uid() to authenticated, postgres;
 insert into public.platform_administrators (id, user_id, status)
 values
  (1, '11111111-1111-4111-8111-111111111111', 'active'),
- (2, '22222222-2222-4222-8222-222222222222', 'inactive');
+ (2, '22222222-2222-4222-8222-222222222222', 'inactive'),
+ (3, '44444444-4444-4444-8444-444444444444', 'active');
 
 insert into public.ai_providers (id, provider_code, provider_name, status)
 values
@@ -306,12 +307,12 @@ begin
 end
 $$;
 
--- Platform admin requests; primary admin cannot self-review; reviewer approves; activation is atomic.
+-- Primary admin requests; a different primary admin must review and execute.
 set role authenticated;
 do $$
 declare req uuid; result record;
 begin
-  perform set_config('request.jwt.claim.sub', '33333333-3333-4333-8333-333333333333', true);
+  perform set_config('request.jwt.claim.sub', '11111111-1111-4111-8111-111111111111', true);
   req := public.request_ai_provider_activation(
     'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
     'Fornecedor validado e credencial confirmada.',
@@ -319,13 +320,13 @@ begin
   );
   if req is null then raise exception 'request id missing'; end if;
 
-  perform set_config('request.jwt.claim.sub', '11111111-1111-4111-8111-111111111111', true);
   begin
     perform * from public.review_ai_provider_activation(req, 'approved', 'Aprovação indevida do próprio pedido.');
     raise exception 'requester self-review should have been denied';
   exception when sqlstate '42501' then null;
   end;
 
+  perform set_config('request.jwt.claim.sub', '44444444-4444-4444-8444-444444444444', true);
   select * into result from public.review_ai_provider_activation(
     req, 'approved', 'Fornecedor e credencial verificados. Aprovação autorizada.'
   );
@@ -355,7 +356,7 @@ begin
     raise exception 'approved provider was not activated';
   end if;
   if (select status from public.ai_provider_approval_requests
-       where requested_by='33333333-3333-4333-8333-333333333333'
+       where requested_by='11111111-1111-4111-8111-111111111111'
        order by created_at desc limit 1) <> 'executed' then
     raise exception 'request was not marked executed';
   end if;
