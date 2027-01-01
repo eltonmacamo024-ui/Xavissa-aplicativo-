@@ -105,6 +105,36 @@ test("frontend invokes the administrative edge function and supported actions", 
 });
 
 
+test("provider activation workflow is wired end-to-end and direct activation stays blocked", async () => {
+  const app = await readFile(new URL("../src/App.jsx", import.meta.url), "utf8");
+  const migration = await readFile(new URL("../supabase/migrations/202701010001_ai_provider_activation_approval_workflow.sql", import.meta.url), "utf8");
+
+  const requestStart = backend.indexOf('if (action === "request_provider_activation")');
+  const reviewStart = backend.indexOf('if (action === "review_provider_activation")');
+  const executeStart = backend.indexOf('if (action === "execute_provider_activation")');
+  const directStart = backend.indexOf('if (action === "set_provider_status")');
+  assert.ok(requestStart >= 0 && reviewStart > requestStart && executeStart > reviewStart && directStart > executeStart);
+  assert.match(backend.slice(requestStart, reviewStart), /request_ai_provider_activation/);
+  assert.match(backend.slice(reviewStart, executeStart), /review_ai_provider_activation/);
+  assert.match(backend.slice(executeStart, directStart), /execute_ai_provider_activation/);
+  assert.match(backend.slice(directStart, backend.indexOf("// REGISTAR NOVA CREDENCIAL", directStart)), /HUMAN_APPROVAL_REQUIRED/);
+
+  assert.match(app, /action: 'request_provider_activation'/);
+  assert.match(app, /action: 'review_provider_activation'/);
+  assert.match(app, /action: 'execute_provider_activation'/);
+  assert.match(app, /Enviar pedido de activação/);
+  assert.match(app, /Confirmar e executar activação/);
+  assert.match(app, /request\.requested_by !== remoteAi\.diagnostics\?\.userId/);
+
+  assert.match(migration, /alter table public\.ai_provider_approval_requests enable row level security/i);
+  assert.match(migration, /public\.is_primary_admin\(\) or public\.is_platform_admin\(\)/);
+  assert.match(migration, /v_request\.requested_by = auth\.uid\(\)/);
+  assert.match(migration, /for update/i);
+  assert.match(migration, /v_request\.status <> 'approved'/);
+  assert.match(migration, /execution_audit_id = v_audit_id/);
+  assert.match(migration, /revoke all on function public\.request_ai_provider_activation/);
+});
+
 test("provider pagination builds the documented cursor parameters", () => {
   const openai = new URL(buildModelPageUrl("openai", "https://api.openai.com/v1/models", "m_2"));
   assert.equal(openai.searchParams.get("after"), "m_2");
