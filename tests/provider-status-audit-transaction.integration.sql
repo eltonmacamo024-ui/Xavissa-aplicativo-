@@ -193,7 +193,8 @@ reset role;
 create function public.reject_fixture_audit_insert()
 returns trigger language plpgsql as $$
 begin
-  if new.provider_id = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'::uuid then
+  if new.provider_id = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'::uuid
+     and new.action in ('provider_status_changed', 'provider_activated') then
     raise exception 'intentional audit failure' using errcode = '23514';
   end if;
   return new;
