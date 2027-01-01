@@ -14,8 +14,8 @@ export function isAllowedOrigin(origin) {
         url.port || url.username || url.password) return false;
     return url.hostname === "xavissa-aplicativo.vercel.app" ||
       url.hostname === "xavissa-aplicativo-tp8q.vercel.app" ||
-      /^xavissa-aplicativo-tp8q-[a-z0-9-]+-er-admin1\\.vercel\\.app$/i.test(url.hostname) ||
-      /^xavissa-aplicativo-[a-z0-9-]+-er-admin1\\.vercel\\.app$/i.test(url.hostname);
+      /^xavissa-aplicativo-tp8q-[a-z0-9-]+-er-admin1\.vercel\.app$/i.test(url.hostname) ||
+      /^xavissa-aplicativo-[a-z0-9-]+-er-admin1\.vercel\.app$/i.test(url.hostname);
   } catch {
     return false;
   }
