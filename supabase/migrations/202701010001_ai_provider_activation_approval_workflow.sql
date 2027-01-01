@@ -143,6 +143,17 @@ begin
     update public.ai_provider_approval_requests
        set status = 'expired', updated_at = v_now
      where id = p_request_id;
+
+    insert into public.ai_provider_audit_logs (
+      provider_id, user_id, action, entity_type, old_data, new_data, reason
+    ) values (
+      v_request.provider_id, auth.uid(), 'provider_activation_expired',
+      'ai_provider_approval_request',
+      pg_catalog.jsonb_build_object('status', 'pending'),
+      pg_catalog.jsonb_build_object('request_id', p_request_id, 'status', 'expired'),
+      'Pedido expirado antes da revisão.'
+    );
+
     return query select p_request_id, 'expired'::text, v_now;
     return;
   end if;
@@ -200,6 +211,9 @@ begin
   end if;
   if v_request.status <> 'approved' then
     raise exception 'Only approved, unused requests can be executed' using errcode = '55000';
+  end if;
+  if v_request.requested_by = auth.uid() then
+    raise exception 'The requester cannot execute their own activation request' using errcode = '42501';
   end if;
   if v_request.expires_at <= v_now then
     raise exception 'Approval request has expired' using errcode = '55000';
