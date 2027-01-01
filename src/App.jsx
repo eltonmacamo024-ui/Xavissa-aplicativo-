@@ -2822,7 +2822,7 @@ function Sistemas() {
       return matchesSearch && matchesCategory;
     });
   };
-  const availableInferenceModels = (remoteAi.data?.providers || []).flatMap(provider => (modelLookups[provider.id]?.models || []).filter(model => classifyModel(model.id, model) === 'text').map(model => ({ ...model, providerId: provider.id, providerName: provider.provider_name || provider.provider_code })));
+  const availableInferenceModels = (remoteAi.data?.providers || []).filter(provider => String(provider.status || '').toLowerCase() === 'active').flatMap(provider => (modelLookups[provider.id]?.models || []).filter(model => classifyModel(model.id, model) === 'text').map(model => ({ ...model, providerId: provider.id, providerName: provider.provider_name || provider.provider_code })));
   const toggleModelSelection = modelId => setSelectedModelIds(current => current.includes(modelId) ? current.filter(id => id !== modelId) : [...current, modelId]);
 
   const loadRemoteAi = async () => {
@@ -3225,7 +3225,7 @@ function Sistemas() {
                         <label style={{ display: 'grid', gap: 5, minWidth: 0, color: '#cbd5e1', fontSize: 12 }}>Fornecedor
                           <select aria-label="Fornecedor para testar" style={{ ...fieldStyle, minWidth: 0, maxWidth: '100%' }} value={modelTest.providerId} onChange={event => setModelTest(current => ({ ...current, providerId: event.target.value, modelId: '', result: null, error: '' }))}>
                             <option value="">Seleccionar fornecedor</option>
-                            {(remoteAi.data?.providers || []).filter(provider => (modelLookups[provider.id]?.models || []).some(model => classifyModel(model.id, model) === 'text')).map(provider => <option key={provider.id} value={provider.id}>{provider.provider_name || provider.provider_code}</option>)}
+                            {(remoteAi.data?.providers || []).filter(provider => String(provider.status || '').toLowerCase() === 'active' && (modelLookups[provider.id]?.models || []).some(model => classifyModel(model.id, model) === 'text')).map(provider => <option key={provider.id} value={provider.id}>{provider.provider_name || provider.provider_code}</option>)}
                           </select>
                         </label>
                         <label style={{ display: 'grid', gap: 5, minWidth: 0, color: '#cbd5e1', fontSize: 12 }}>Modelo de texto disponível no catálogo
@@ -3237,7 +3237,7 @@ function Sistemas() {
                         <label style={{ display: 'grid', gap: 5, minWidth: 0, color: '#cbd5e1', fontSize: 12 }}>Mensagem para o modelo
                           <textarea aria-label="Mensagem de teste ao modelo" style={{ ...fieldStyle, minHeight: 110, minWidth: 0, maxWidth: '100%', resize: 'vertical', overflowWrap: 'anywhere' }} maxLength={4000} value={modelTest.prompt} onChange={event => setModelTest(current => ({ ...current, prompt: event.target.value, result: null, error: '' }))} />
                         </label>
-                        <button type="button" style={{ ...primaryButton, width: '100%', maxWidth: '100%', boxSizing: 'border-box', whiteSpace: 'normal', overflowWrap: 'anywhere', opacity: modelTest.loading ? 0.65 : 1 }} disabled={modelTest.loading || !availableInferenceModels.some(model => model.providerId === modelTest.providerId)} onClick={runModelInferenceTest}>{modelTest.loading ? 'A testar modelo...' : 'Executar teste real'}</button>
+                        <button type="button" style={{ ...primaryButton, width: '100%', maxWidth: '100%', boxSizing: 'border-box', whiteSpace: 'normal', overflowWrap: 'anywhere', opacity: modelTest.loading ? 0.65 : 1 }} disabled={modelTest.loading || !availableInferenceModels.some(model => model.providerId === modelTest.providerId && model.id === modelTest.modelId)} onClick={runModelInferenceTest}>{modelTest.loading ? 'A testar modelo...' : 'Executar teste real'}</button>
                       </div>
                       {modelTest.error && <p role="alert" style={{ color: '#fbbf24', margin: 0, fontSize: 12, overflowWrap: 'anywhere' }}>{modelTest.error}</p>}
                       {modelTest.result && <article style={{ display: 'grid', gap: 8, minWidth: 0, width: '100%', maxWidth: '100%', boxSizing: 'border-box', overflow: 'hidden', padding: 10, borderRadius: 8, background: '#102039', border: modelTest.result.success ? '1px solid #16a34a' : '1px solid #d97706' }}>
