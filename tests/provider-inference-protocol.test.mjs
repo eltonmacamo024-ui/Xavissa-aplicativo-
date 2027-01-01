@@ -39,3 +39,28 @@ test("unknown providers and malformed Gemini identifiers are rejected", () => {
   assert.throws(() => buildInferenceRequest("unknown", "model", prompt, key), /unsupported/i);
   assert.throws(() => buildInferenceRequest("google", "gemini-test", prompt, key), /invalid/i);
 });
+
+import { isProviderInferenceAllowed } from "../backend/source/provider-status.mjs";
+
+test("inference is allowed only when provider status is explicitly active", () => {
+  assert.equal(isProviderInferenceAllowed("active"), true);
+  assert.equal(isProviderInferenceAllowed("ACTIVE"), true);
+  for (const status of ["inactive", "maintenance", "pending", "suspended", "", null, undefined, 1]) {
+    assert.equal(isProviderInferenceAllowed(status), false, `unexpected inference permission for status: ${status}`);
+  }
+});
+
+test("administrative inference handler checks provider status before credential lookup", async () => {
+  const backend = await (await import("node:fs/promises")).readFile(
+    new URL("../backend/source/index.ts", import.meta.url),
+    "utf8",
+  );
+  const start = backend.indexOf("async function testModelInference");
+  const end = backend.indexOf("async function testProviderConnection", start);
+  assert.ok(start >= 0 && end > start);
+  const handler = backend.slice(start, end);
+  assert.match(handler, /select\("id, provider_code, api_base_url, status"\)/);
+  assert.match(handler, /isProviderInferenceAllowed\(provider\.status\)/);
+  assert.ok(handler.indexOf("isProviderInferenceAllowed(provider.status)") < handler.indexOf("getProviderCredential("));
+  assert.match(handler, /PROVIDER_NOT_ACTIVE/);
+});
