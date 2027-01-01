@@ -1128,6 +1128,20 @@ if (error) throw error;
         return response({ error: "Estado inválido." }, 400, origin);
       }
 
+      // Activation remains blocked until a separate, valid human approval
+      // workflow is implemented and verified end-to-end.
+      if (status === "active") {
+        return response(
+          {
+            success: false,
+            error: "A activação directa está bloqueada. É necessária uma aprovação humana válida.",
+            code: "HUMAN_APPROVAL_REQUIRED",
+          },
+          403,
+          origin,
+        );
+      }
+
       const { data, error } = await userClient.rpc(
         "set_ai_provider_status_with_audit",
         {
