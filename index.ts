@@ -314,6 +314,12 @@ async function testModelInference(
     if ("error" in catalogue) {
       return response({ error: "Não foi possível validar o modelo no catálogo do fornecedor.", http_status: catalogue.status }, 502, origin);
     }
+    if (catalogue.truncated) {
+      return response({
+        error: "O catálogo do fornecedor excedeu o limite de páginas desta validação. Não é possível confirmar este modelo com segurança.",
+        code: "MODEL_CATALOG_INCOMPLETE",
+      }, 503, origin);
+    }
     if (!catalogue.items.some((item: any) => (adapter.code === "google" ? item.name === modelId : item.id === modelId))) {
       return response({ error: "O modelo seleccionado não consta do catálogo disponível para esta credencial." }, 400, origin);
     }
