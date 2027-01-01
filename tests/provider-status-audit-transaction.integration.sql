@@ -85,19 +85,28 @@ begin
 end
 $$;
 
--- Valid status change and matching audit record.
+-- Direct activation must be denied until an approved request is validated.
 set role authenticated;
 do $$
 declare r record;
 begin
   perform set_config('request.jwt.claim.sub', '11111111-1111-4111-8111-111111111111', true);
+  begin
+    perform * from public.set_ai_provider_status_with_audit(
+      'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+      'active',
+      '11111111-1111-4111-8111-111111111111'
+    );
+    raise exception 'activation without approval was accepted';
+  exception when sqlstate '42501' then null;
+  end;
   select * into r from public.set_ai_provider_status_with_audit(
     'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
-    'active',
+    'maintenance',
     '11111111-1111-4111-8111-111111111111'
   );
-  if r.provider_id <> 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'::uuid or r.status <> 'active' or r.updated_at is null then
-    raise exception 'valid call returned unexpected result';
+  if r.provider_id <> 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'::uuid or r.status <> 'maintenance' or r.updated_at is null then
+    raise exception 'valid non-activation call returned unexpected result';
   end if;
 end
 $$;
@@ -105,13 +114,13 @@ reset role;
 
 do $$
 begin
-  if (select status from public.ai_providers where id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa') <> 'active' then
+  if (select status from public.ai_providers where id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa') <> 'maintenance' then
     raise exception 'provider status was not updated';
   end if;
   if (select count(*) from public.ai_provider_audit_logs where provider_id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
       and action='provider_status_changed'
       and old_data = '{"status":"inactive"}'::jsonb
-      and new_data = '{"status":"active"}'::jsonb) <> 1 then
+      and new_data = '{"status":"maintenance"}'::jsonb) <> 1 then
     raise exception 'expected audit record missing or incorrect';
   end if;
 end
@@ -171,7 +180,7 @@ begin
   perform set_config('request.jwt.claim.sub', '11111111-1111-4111-8111-111111111111', true);
   begin
     perform * from public.set_ai_provider_status_with_audit(
-      'cccccccc-cccc-4ccc-8ccc-cccccccccccc', 'active',
+      'cccccccc-cccc-4ccc-8ccc-cccccccccccc', 'maintenance',
       '11111111-1111-4111-8111-111111111111');
     raise exception 'missing provider was accepted';
   exception when sqlstate 'P0002' then null;
@@ -200,7 +209,7 @@ begin
   perform set_config('request.jwt.claim.sub', '11111111-1111-4111-8111-111111111111', true);
   begin
     perform * from public.set_ai_provider_status_with_audit(
-      'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', 'active',
+      'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', 'maintenance',
       '11111111-1111-4111-8111-111111111111');
     raise exception 'audit failure was not propagated';
   exception when sqlstate '23514' then null;
