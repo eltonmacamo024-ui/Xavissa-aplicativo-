@@ -3018,6 +3018,7 @@ function Sistemas() {
           tasks,
           providerName
         };
+      }));
   })();
   const agentCompatibility = (() => {
     if (!agentForm.modelId || !selectedAgentModel) return { level: 'pending', title: 'Selecção pendente', detail: 'Defina o cargo e a descrição e escolha um modelo de texto consultado.' };
