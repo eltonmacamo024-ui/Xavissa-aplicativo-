@@ -1,4 +1,4 @@
-import { useEffect, useState, useRef } from 'react';
+import { Component, useEffect, useState, useRef } from 'react';
 import {
   Navigate,
   Route,
@@ -3495,6 +3495,32 @@ function StatusIndicator({ text }) {
   return <span style={{ display: 'inline-flex', padding: '6px 9px', border: '1px solid #64748b', borderRadius: 20, color: '#cbd5e1', fontSize: 11 }}>{text}</span>;
 }
 
+class SafeRenderBoundary extends Component {
+  constructor(props) {
+    super(props);
+    this.state = { error: null };
+  }
+  static getDerivedStateFromError(error) {
+    return { error };
+  }
+  componentDidCatch(error, info) {
+    console.error('XAVISSA panel render error:', error, info);
+  }
+  render() {
+    if (this.state.error) {
+      return (
+        <section role="alert" style={{ margin: 16, padding: 18, border: '1px solid #b45309', borderRadius: 12, background: '#fff7ed', color: '#7c2d12' }}>
+          <h2 style={{ marginTop: 0 }}>Não foi possível abrir este painel</h2>
+          <p>A interface encontrou um erro ao apresentar o módulo. A sessão continua protegida e nenhum dado foi alterado.</p>
+          <pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', fontSize: 12 }}>{this.state.error?.message || String(this.state.error)}</pre>
+          <button type="button" onClick={() => this.setState({ error: null })}>Tentar novamente</button>
+        </section>
+      );
+    }
+    return this.props.children;
+  }
+}
+
 /* PAINEL ADMINISTRATIVO */
 
 function Shell({ session, onExit }) {
@@ -3625,7 +3651,7 @@ function Shell({ session, onExit }) {
   <Route path="/" element={<Dashboard />} />
   <Route path="/empresas" element={<Empresas />} />
   <Route path="/utilizadores" element={<Utilizadores />} />
-  <Route path="/sistemas" element={<Sistemas />} />
+  <Route path="/sistemas" element={<SafeRenderBoundary><Sistemas /></SafeRenderBoundary>} />
 
   <Route
     path="/administracao-principal"
