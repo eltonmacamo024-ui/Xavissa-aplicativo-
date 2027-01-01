@@ -284,7 +284,7 @@ $$;
 grant execute on function public.is_primary_admin() to authenticated;
 grant execute on function public.is_platform_admin() to authenticated;
 
-\\ir ../supabase/migrations/202701010001_ai_provider_activation_approval_workflow.sql
+\ir ../supabase/migrations/202701010001_ai_provider_activation_approval_workflow.sql
 
 -- Only authenticated can call the workflow functions.
 do $$
