@@ -100,6 +100,14 @@ begin
     raise exception 'Sessão autenticada obrigatória.';
   end if;
 
+  if not exists (
+    select 1
+    from public.user_profiles p
+    where p.id = v_actor and p.account_status = 'approved'
+  ) then
+    raise exception 'A conta não está aprovada para consultar modelos.';
+  end if;
+
   if not (
     public.is_primary_admin()
     or exists (
@@ -143,6 +151,14 @@ declare
 begin
   if v_actor is null then
     raise exception 'Sessão autenticada obrigatória.';
+  end if;
+
+  if not exists (
+    select 1
+    from public.user_profiles p
+    where p.id = v_actor and p.account_status = 'approved'
+  ) then
+    raise exception 'A conta não está aprovada para submeter propostas.';
   end if;
 
   if not exists (
