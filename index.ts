@@ -1,7 +1,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { buildInferenceRequest, parseInferenceResponse } from "./backend/source/inference-protocol.mjs";
 import { fetchAllModelPages } from "./backend/source/model-pagination.mjs";
-import { writeInferenceAudit } from "./backend/source/audit.mjs";
+import { writeInferenceAudit, writeInferenceAuditRequired } from "./backend/source/audit.mjs";
 import { deleteVaultSecretBestEffort } from "./backend/source/vault-operations.mjs";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
@@ -288,6 +288,30 @@ async function testModelInference(
   if (credentialResult.errorResponse) return credentialResult.errorResponse;
   const apiKey = credentialResult.apiKey!;
 
+  // Persist intent before contacting the provider catalogue or inference endpoint.
+  // The prompt and credential are deliberately excluded from the audit payload.
+  const inferenceRequestId = crypto.randomUUID();
+  try {
+    await writeInferenceAuditRequired(adminClient, {
+      provider_id: providerId,
+      user_id: userId,
+      action: "model_inference_test_requested",
+      entity_type: "ai_model",
+      new_data: {
+        request_id: inferenceRequestId,
+        model_id: modelId,
+        provider_code: adapter.code,
+        phase: "requested",
+        requested_at: new Date().toISOString(),
+      },
+    });
+  } catch {
+    return response({
+      error: "O teste foi bloqueado porque não foi possível registar a auditoria.",
+      code: "INFERENCE_AUDIT_UNAVAILABLE",
+    }, 503, origin);
+  }
+
   const catalogueController = new AbortController();
   const catalogueTimeout = setTimeout(() => catalogueController.abort(), 15000);
   try {
@@ -381,8 +405,10 @@ async function testModelInference(
     action: "model_inference_tested",
     entity_type: "ai_model",
     new_data: {
+      request_id: inferenceRequestId,
       model_id: modelId,
       provider_code: adapter.code,
+      phase: "completed",
       success: result.success === true,
       http_status: result.http_status ?? null,
       tested_at: new Date().toISOString(),
