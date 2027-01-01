@@ -67,7 +67,8 @@ insert into public.ai_providers (id, provider_code, provider_name, status)
 values
  ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'fixture-ok', 'Fixture Provider', 'inactive'),
  ('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', 'fixture-rollback', 'Rollback Provider', 'inactive'),
- ('cccccccc-cccc-4ccc-8ccc-cccccccccccc', 'fixture-separation', 'Separation Provider', 'inactive');
+ ('cccccccc-cccc-4ccc-8ccc-cccccccccccc', 'fixture-separation', 'Separation Provider', 'inactive'),
+ ('dddddddd-dddd-4ddd-8ddd-dddddddddddd', 'fixture-requester', 'Requester Test Provider', 'inactive');
 
 \ir ../supabase/migrations/202612310001_set_ai_provider_status_with_audit.sql
 
@@ -423,7 +424,7 @@ declare req uuid;
 begin
   perform set_config('request.jwt.claim.sub', '33333333-3333-4333-8333-333333333333', true);
   req := public.request_ai_provider_activation(
-    'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
+    'dddddddd-dddd-4ddd-8ddd-dddddddddddd',
     'Solicitação para validar separação de execução.',
     24
   );
