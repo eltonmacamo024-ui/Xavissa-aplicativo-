@@ -2854,8 +2854,6 @@ function Sistemas() {
       ['providers', 'ai_providers'],
       ['models', 'ai_models'],
       ['agents', 'ai_admin_agents'],
-      ['products', 'products'],
-      ['companies', 'companies'],
       ['tools', 'ai_admin_tools'],
       ['agentTools', 'ai_admin_agent_tools'],
       ['assignments', 'ai_admin_agent_assignments'],
@@ -3144,9 +3142,7 @@ function Sistemas() {
             <p style={{ color: '#cbd5e1' }}>{selectedAgent.description}</p>
             <p><strong>Instruções:</strong></p><div style={{ padding: 12, background: '#102039', borderRadius: 9, whiteSpace: 'pre-wrap' }}>{selectedAgent.instructions}</div>
             <h3>Produtos associados</h3>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: 9 }}>
-              {products.map(product => <label key={product.id} style={{ display: 'flex', gap: 9, alignItems: 'flex-start', padding: 12, border: '1px solid #475569', borderRadius: 9 }}><input type="checkbox" checked={(selectedAgent.products || []).includes(product.id)} onChange={() => toggleAssociation(selectedAgent.id, product.id)} /><span><strong>{product.name}</strong><small style={{ display: 'block', color: '#cbd5e1' }}>{product.description}</small></span></label>)}
-            </div>
+            <div role="status" style={{ padding: 12, border: '1px solid #a16207', borderRadius: 9, color: '#fbbf24', background: '#102039', fontSize: 13, lineHeight: 1.5 }}>Nenhuma associação pode ser criada nesta fase. A selecção de produtos será aberta apenas depois da validação do contrato e da confirmação de que cada produto está activo e pertence à empresa autorizada.</div>
             <div style={{ display: 'flex', gap: 9, marginTop: 18, flexWrap: 'wrap' }}><button type="button" style={primaryButton} onClick={() => editAgent(selectedAgent)}>Personalizar agente</button></div>
           </> : <p>Este agente já não está disponível.</p>}
         </section>
@@ -3324,23 +3320,9 @@ function Sistemas() {
                 <small style={{ color: '#94a3b8' }}>Leitura apenas. Esta vista não altera nem activa o agente.</small>
               </article>)}
             </div> : <p style={{ color: '#cbd5e1', fontSize: 13, margin: '0 0 16px' }}>Não foram encontrados registos remotos na tabela ai_admin_agents, ou a consulta não está autorizada.</p>}
-            <section style={{ margin: '18px 0 16px', padding: 14, border: '1px solid #475569', borderRadius: 12, background: '#0b1d33' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-                <h3 style={{ margin: 0 }}>Catálogo de produtos · consulta</h3>
-                <small style={{ color: '#94a3b8' }}>{(remoteAi.data?.products || []).length} registo(s) visíveis</small>
-              </div>
-              {(remoteAi.data?.products || []).length ? <div style={{ display: 'grid', gap: 8, marginTop: 10 }}>
-                {(remoteAi.data?.products || []).map(product => {
-                  const company = (remoteAi.data?.companies || []).find(item => item.id === product.company_id);
-                  return <article key={product.id} style={{ padding: 10, border: '1px solid #40536b', borderRadius: 9, background: '#102039' }}>
-                    <strong>{product.name || 'Produto sem nome'}</strong>
-                    <small style={{ display: 'block', color: '#cbd5e1', marginTop: 3 }}>Código: {product.code || 'não definido'} · Stock: {Number.isFinite(Number(product.stock)) ? product.stock : 'não disponível'}</small>
-                    <small style={{ display: 'block', color: '#cbd5e1', marginTop: 3 }}>Empresa: {company?.name || product.company_id || 'não associada'} · Estado da empresa: {company?.status || 'não confirmado'}</small>
-                    <small style={{ display: 'block', color: '#fbbf24', marginTop: 5 }}>Consulta apenas. A tabela products não possui estado próprio de activação; este registo ainda não pode ser associado a um agente.</small>
-                  </article>;
-                })}
-              </div> : <p style={{ color: '#cbd5e1', fontSize: 13, margin: '10px 0 0' }}>Não existem produtos visíveis nesta sessão ou a consulta foi limitada pelas políticas de acesso. Nenhum produto foi criado ou alterado.</p>}
-              <p style={{ color: '#94a3b8', fontSize: 11, margin: '10px 0 0' }}>A associação fica bloqueada até existir uma regra verificável de produto activo e uma relação contratual aprovada com o agente.</p>
+            <section style={{ margin: '18px 0 16px', padding: 14, border: '1px solid #a16207', borderRadius: 12, background: '#0b1d33' }}>
+              <strong style={{ color: '#fbbf24' }}>Associação de produtos temporariamente bloqueada</strong>
+              <p style={{ color: '#cbd5e1', fontSize: 13, lineHeight: 1.55, margin: '8px 0 0' }}>O catálogo de produtos pertence ao contexto de cada empresa e está protegido por permissões próprias. A associação a um agente só será disponibilizada depois da validação do contrato, da confirmação da empresa e da verificação do produto no contexto autorizado. Esta interface não consulta nem altera produtos de empresas.</p>
             </section>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap', margin: '18px 0 12px' }}><h3 style={{ margin: 0 }}>Propostas locais</h3><button type="button" style={primaryButton} onClick={openNewAgent}>+ Preparar proposta</button></div>
             {agents.length ? <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: 10 }}>
