@@ -6,7 +6,19 @@ export const ALLOWED_ORIGINS = [
 ];
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 export function isAllowedOrigin(origin) {
-  return typeof origin === "string" && ALLOWED_ORIGINS.includes(origin);
+  if (typeof origin !== "string") return false;
+  if (ALLOWED_ORIGINS.includes(origin)) return true;
+  try {
+    const url = new URL(origin);
+    if (url.protocol !== "https:" || url.origin !== origin ||
+        url.port || url.username || url.password) return false;
+    return url.hostname === "xavissa-aplicativo.vercel.app" ||
+      url.hostname === "xavissa-aplicativo-tp8q.vercel.app" ||
+      /^xavissa-aplicativo-tp8q-[a-z0-9-]+-er-admin1\.vercel\.app$/i.test(url.hostname) ||
+      /^xavissa-aplicativo-[a-z0-9-]+-er-admin1\.vercel\.app$/i.test(url.hostname);
+  } catch {
+    return false;
+  }
 }
 export function validProviderBaseUrl(providerCode, value) {
   if (value === null || value === "") return true;
