@@ -417,7 +417,7 @@ $$;
 
 -- The requester must not execute their own request, even after another primary admin approves it.
 set role authenticated;
-do $
+do $approval_test$
 declare req uuid;
 begin
   perform set_config('request.jwt.claim.sub', '33333333-3333-4333-8333-333333333333', true);
