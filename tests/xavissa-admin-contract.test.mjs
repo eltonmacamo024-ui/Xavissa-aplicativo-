@@ -185,3 +185,17 @@ test("frontend warns when audit recording or credential status confirmation fail
   assert.match(frontend, /return false;/);
   assert.match(frontend, /type: warnings\.length \? 'warning' : 'success'/);
 });
+
+test("active application restricts agent model selection to explicitly selected text models", async () => {
+  const app = await readFile(new URL("../src/App.jsx", import.meta.url), "utf8");
+  assert.match(app, /model => classifyModel\(model\.id, model\) === 'text' && selectedModelIds\.includes\(\`\$\{agentForm\.modelProviderId\}:\$\{model\.id\}\`\)/);
+  assert.match(app, /A selecção actual é temporária nesta interface/);
+  assert.match(app, /persistência e aprovação oficial dos modelos será ligada ao catálogo administrativo/);
+});
+
+test("active application reads provider audit only through the protected admin function", async () => {
+  const app = await readFile(new URL("../src/App.jsx", import.meta.url), "utf8");
+  assert.match(app, /functions\.invoke\('ai-admin-',\s*\{\s*body:\s*\{\s*action:\s*'get_provider_audit_logs'/);
+  assert.match(app, /data\?\.success !== true \|\| !Array\.isArray\(data\.logs\)/);
+  assert.doesNotMatch(app, /from\(['"]ai_provider_audit_logs['"]\)/);
+});
