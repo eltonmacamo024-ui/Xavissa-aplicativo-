@@ -4728,6 +4728,111 @@ function FounderPortal({ session, onExit }) {
     </main>
   );
 }
+function AiSubmitterPortal({ session, onExit }) {
+  const [models, setModels] = useState([]);
+  const [form, setForm] = useState({ name: '', agentCode: '', description: '', instructions: '', modelId: '', riskLevel: 'moderate' });
+  const [busy, setBusy] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [message, setMessage] = useState({ type: '', text: '' });
+
+  useEffect(() => {
+    let active = true;
+    async function loadModels() {
+      try {
+        const { data, error } = await supabase
+          .from('ai_models')
+          .select('id,model_code,model_name,provider_id,status')
+          .eq('status', 'active')
+          .order('model_name');
+        if (error) throw error;
+        if (active) setModels(data || []);
+      } catch (error) {
+        if (active) setMessage({ type: 'error', text: error?.message || 'Não foi possível consultar modelos activos.' });
+      } finally {
+        if (active) setLoading(false);
+      }
+    }
+    loadModels();
+    return () => { active = false; };
+  }, []);
+
+  const update = (key, value) => setForm(current => ({ ...current, [key]: value }));
+
+  const submit = async event => {
+    event.preventDefault();
+    const name = form.name.trim();
+    const code = form.agentCode.trim().toLowerCase();
+    const description = form.description.trim();
+    const instructions = form.instructions.trim();
+    if (name.length < 2 || name.length > 120) return setMessage({ type: 'error', text: 'O nome deve ter entre 2 e 120 caracteres.' });
+    if (!/^[a-z][a-z0-9_]{2,63}$/.test(code)) return setMessage({ type: 'error', text: 'O código deve começar por letra e conter 3 a 64 caracteres: letras minúsculas, números ou underscore.' });
+    if (description.length < 10 || description.length > 2000) return setMessage({ type: 'error', text: 'A descrição deve ter entre 10 e 2000 caracteres.' });
+    if (instructions.length < 10 || instructions.length > 12000) return setMessage({ type: 'error', text: 'As instruções devem ter entre 10 e 12000 caracteres.' });
+    if (form.modelId && !models.some(model => model.id === form.modelId)) return setMessage({ type: 'error', text: 'Seleccione um modelo activo da lista.' });
+    setBusy(true);
+    setMessage({ type: '', text: '' });
+    try {
+      const { data, error } = await supabase.rpc('submit_ai_admin_agent_proposal', {
+        p_name: name,
+        p_agent_code: code,
+        p_description: description,
+        p_instructions: instructions,
+        p_model_id: form.modelId || null,
+        p_risk_level: form.riskLevel
+      });
+      if (error) throw error;
+      if (data?.success !== true || !data?.approval_request_id) throw new Error('O servidor não confirmou a submissão da proposta.');
+      setMessage({ type: 'success', text: 'Proposta submetida para revisão do Administrador Principal. O agente permanece em rascunho e não pode executar nem ser activado.' });
+      setForm({ name: '', agentCode: '', description: '', instructions: '', modelId: '', riskLevel: 'moderate' });
+    } catch (error) {
+      setMessage({ type: 'error', text: error?.message || 'Não foi possível submeter a proposta. Confirme se o mecanismo foi instalado e autorizado.' });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <main className="login">
+      <section className="loginbox" style={{ width: '100%', maxWidth: 760, boxSizing: 'border-box' }}>
+        <Brand />
+        <p className="eyebrow">XAVISSA AI · SUBMISSÃO</p>
+        <h1>Proposta de agente IA</h1>
+        <p className="muted">Sessão: {session?.user?.email || session?.user?.id}. Submeta uma proposta para avaliação. A submissão não cria autorização de execução nem activa o agente.</p>
+        <form onSubmit={submit} style={{ display: 'grid', gap: 12 }}>
+          <label style={{ display: 'grid', gap: 5 }}>Nome do agente
+            <input required maxLength={120} value={form.name} onChange={event => update('name', event.target.value)} />
+          </label>
+          <label style={{ display: 'grid', gap: 5 }}>Código único
+            <input required maxLength={64} value={form.agentCode} onChange={event => update('agentCode', event.target.value.toLowerCase().replace(/[^a-z0-9_]/g, '_'))} placeholder="exemplo_agente_ia" />
+          </label>
+          <label style={{ display: 'grid', gap: 5 }}>Descrição funcional
+            <textarea required minLength={10} maxLength={2000} rows={4} value={form.description} onChange={event => update('description', event.target.value)} />
+          </label>
+          <label style={{ display: 'grid', gap: 5 }}>Instruções e limites do agente
+            <textarea required minLength={10} maxLength={12000} rows={6} value={form.instructions} onChange={event => update('instructions', event.target.value)} />
+          </label>
+          <label style={{ display: 'grid', gap: 5 }}>Modelo de IA activo
+            <select value={form.modelId} onChange={event => update('modelId', event.target.value)} style={fieldStyle}>
+              <option value="">A definir pelo revisor</option>
+              {models.map(model => <option key={model.id} value={model.id}>{model.model_name || model.model_code || model.id}</option>)}
+            </select>
+            <small className="muted">{loading ? 'A consultar modelos...' : 'A selecção é uma recomendação sujeita a revisão.'}</small>
+          </label>
+          <label style={{ display: 'grid', gap: 5 }}>Nível de risco proposto
+            <select value={form.riskLevel} onChange={event => update('riskLevel', event.target.value)} style={fieldStyle}>
+              <option value="low">Baixo</option><option value="moderate">Moderado</option><option value="high">Alto</option><option value="critical">Crítico</option>
+            </select>
+          </label>
+          <button className="primary" type="submit" disabled={busy}>{busy ? 'A submeter...' : 'Submeter para revisão'}</button>
+        </form>
+        {message.text && <div className="notice" role="status">{message.text}</div>}
+        <div className="secure"><ShieldCheck size={15} /> Acesso limitado. Aprovação e activação continuam reservadas ao fluxo administrativo autorizado.</div>
+        <button className="primary" type="button" onClick={onExit}><LogOut size={17} /> Terminar sessão</button>
+      </section>
+    </main>
+  );
+}
+
 /* VERIFICAÇÃO DE PERMISSÕES */
 
 function AccessControl({ session, onExit }) {
@@ -4780,7 +4885,26 @@ function AccessControl({ session, onExit }) {
           platformResult.data === true &&
           primaryResult.data === true;
 
-        if (active) setStatus(authorized ? 'authorized' : 'denied');
+        if (authorized) {
+          if (active) setStatus('authorized');
+          return;
+        }
+
+        const submitterResult = await supabase
+          .from('ai_admin_submitters')
+          .select('status')
+          .eq('user_id', session.user.id)
+          .maybeSingle();
+
+        if (submitterResult.error) {
+          // Migração ainda não instalada ou acesso indisponível: não conceder acesso.
+          if (active) setStatus('denied');
+          return;
+        }
+
+        if (active) {
+          setStatus(submitterResult.data?.status === 'active' ? 'submitter' : 'denied');
+        }
       } catch {
         // Falha de verificação nunca concede acesso ao painel.
         if (active) setStatus('blocked');
@@ -4831,6 +4955,10 @@ function AccessControl({ session, onExit }) {
         </section>
       </main>
     );
+  }
+
+  if (status === 'submitter') {
+    return <AiSubmitterPortal session={session} onExit={onExit} />;
   }
 
   if (status === 'denied') {
