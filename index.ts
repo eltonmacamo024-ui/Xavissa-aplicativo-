@@ -22,8 +22,22 @@ const UUID_REGEX =
 
 function isAllowedOrigin(origin: string | null): boolean {
   if (!origin) return false;
+  if (ALLOWED_ORIGINS.includes(origin)) return true;
 
-  return ALLOWED_ORIGINS.includes(origin);
+  // Restrict dynamic Vercel previews to the two known XAVISSA projects
+  // and the expected team hostname. Reject paths, ports and credentials.
+  try {
+    const url = new URL(origin);
+    if (url.protocol !== "https:" || url.origin !== origin ||
+        url.port || url.username || url.password) return false;
+
+    return url.hostname === "xavissa-aplicativo.vercel.app" ||
+      url.hostname === "xavissa-aplicativo-tp8q.vercel.app" ||
+      /^xavissa-aplicativo-tp8q-[a-z0-9-]+-er-admin1\\.vercel\\.app$/i.test(url.hostname) ||
+      /^xavissa-aplicativo-[a-z0-9-]+-er-admin1\\.vercel\\.app$/i.test(url.hostname);
+  } catch {
+    return false;
+  }
 }
 
 
