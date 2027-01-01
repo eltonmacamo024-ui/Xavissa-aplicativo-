@@ -2548,6 +2548,125 @@ function AdministracaoPrincipal() {
   );
 }
 /* CENTRO ADMINISTRATIVO DE SISTEMAS */
+function AiSubmitterManagement() {
+  const [rows, setRows] = useState([]);
+  const [userId, setUserId] = useState('');
+  const [reason, setReason] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [message, setMessage] = useState({ type: '', text: '' });
+
+  const loadSubmitters = async () => {
+    if (!supabase) return;
+    setLoading(true);
+    try {
+      const { data, error } = await supabase
+        .from('ai_admin_submitters')
+        .select('user_id,status,granted_by,granted_at,updated_at')
+        .order('granted_at', { ascending: false });
+      if (error) throw error;
+      setRows(data || []);
+    } catch (error) {
+      setMessage({ type: 'error', text: error?.message || 'Não foi possível consultar os submissors. Confirme se a migração foi aprovada e aplicada.' });
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => { loadSubmitters(); }, []);
+
+  const grant = async event => {
+    event.preventDefault();
+    const target = userId.trim();
+    const justification = reason.trim();
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(target)) {
+      setMessage({ type: 'error', text: 'Introduza um UUID válido da conta já aprovada.' });
+      return;
+    }
+    if (justification.length < 5 || justification.length > 1000) {
+      setMessage({ type: 'error', text: 'A justificação deve ter entre 5 e 1000 caracteres.' });
+      return;
+    }
+    setBusy(true);
+    setMessage({ type: '', text: '' });
+    try {
+      const { data, error } = await supabase.rpc('grant_ai_admin_submitter', {
+        p_user_id: target,
+        p_reason: justification
+      });
+      if (error) throw error;
+      if (data?.success !== true) throw new Error('O servidor não confirmou a atribuição do papel.');
+      setUserId('');
+      setReason('');
+      setMessage({ type: 'success', text: 'Papel de submissor atribuído. Nenhum agente foi activado.' });
+      await loadSubmitters();
+    } catch (error) {
+      setMessage({ type: 'error', text: error?.message || 'Não foi possível atribuir o papel.' });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const changeStatus = async (row, status) => {
+    const justification = window.prompt('Justificação obrigatória para esta alteração (mínimo 5 caracteres):');
+    if (!justification || justification.trim().length < 5) return;
+    setBusy(true);
+    setMessage({ type: '', text: '' });
+    try {
+      const { data, error } = await supabase.rpc('set_ai_admin_submitter_status', {
+        p_user_id: row.user_id,
+        p_status: status,
+        p_reason: justification.trim()
+      });
+      if (error) throw error;
+      if (data?.success !== true) throw new Error('O servidor não confirmou a alteração do papel.');
+      setMessage({ type: 'success', text: 'Estado do papel actualizado e auditado.' });
+      await loadSubmitters();
+    } catch (error) {
+      setMessage({ type: 'error', text: error?.message || 'Não foi possível alterar o estado.' });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <section style={{ ...cardBase, margin: '18px 0', display: 'grid', gap: 12 }}>
+      <div>
+        <h3 style={{ margin: '0 0 5px' }}>Administradores Secundários de IA</h3>
+        <p style={{ margin: 0, color: '#cbd5e1', fontSize: 13, lineHeight: 1.5 }}>
+          Atribua a uma conta aprovada a permissão limitada de submeter propostas. Este papel não concede acesso de Administrador Principal nem autoriza a execução ou activação de agentes.
+        </p>
+      </div>
+      <form onSubmit={grant} style={{ display: 'grid', gap: 9 }}>
+        <label style={{ display: 'grid', gap: 5 }}>UUID da conta aprovada
+          <input required value={userId} onChange={event => setUserId(event.target.value)} placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" style={fieldStyle} />
+        </label>
+        <label style={{ display: 'grid', gap: 5 }}>Justificação da atribuição
+          <textarea required minLength={5} maxLength={1000} rows={2} value={reason} onChange={event => setReason(event.target.value)} style={fieldStyle} />
+        </label>
+        <button type="submit" style={primaryButton} disabled={busy}> {busy ? 'A processar...' : 'Atribuir papel de submissor'} </button>
+      </form>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+        <strong>Contas com papel atribuído</strong>
+        <button type="button" style={lightButton} onClick={loadSubmitters} disabled={loading || busy}>{loading ? 'A consultar...' : 'Actualizar lista'}</button>
+      </div>
+      {rows.length ? rows.map(row => (
+        <article key={row.user_id} style={{ padding: 11, border: '1px solid #40536b', borderRadius: 9, display: 'grid', gap: 7 }}>
+          <strong style={{ overflowWrap: 'anywhere' }}>{row.user_id}</strong>
+          <small style={{ color: '#cbd5e1' }}>Estado: {row.status} · Atribuído em: {row.granted_at ? new Date(row.granted_at).toLocaleString() : '—'}</small>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 7 }}>
+            {row.status !== 'active' && <button type="button" style={lightButton} disabled={busy} onClick={() => changeStatus(row, 'active')}>Reactivar</button>}
+            {row.status === 'active' && <button type="button" style={lightButton} disabled={busy} onClick={() => changeStatus(row, 'suspended')}>Suspender</button>}
+            {row.status !== 'revoked' && <button type="button" style={{ ...lightButton, border: '1px solid #b45309' }} disabled={busy} onClick={() => changeStatus(row, 'revoked')}>Revogar</button>}
+          </div>
+        </article>
+      )) : <p style={{ margin: 0, color: '#cbd5e1', fontSize: 13 }}>{loading ? 'A carregar...' : 'Nenhum papel atribuído visível. Se a migração ainda não foi aplicada, a consulta poderá falhar.'}</p>}
+      {message.text && <div role="status" style={{ padding: 10, borderRadius: 8, border: '1px solid #64748b', color: message.type === 'error' ? '#fca5a5' : '#86efac' }}>{message.text}</div>}
+      <small style={{ color: '#fbbf24' }}>A migração SQL permanece por aplicar. Este painel só funcionará depois de revisão e autorização separada para produção.</small>
+    </section>
+  );
+}
+
 function Sistemas() {
   // Os agentes e produtos demonstrativos foram retirados. Os catálogos oficiais
   // serão alimentados apenas por registos remotos validados.
@@ -3324,6 +3443,7 @@ function Sistemas() {
               <strong style={{ color: '#fbbf24' }}>Associação de produtos temporariamente bloqueada</strong>
               <p style={{ color: '#cbd5e1', fontSize: 13, lineHeight: 1.55, margin: '8px 0 0' }}>O catálogo de produtos pertence ao contexto de cada empresa e está protegido por permissões próprias. A associação a um agente só será disponibilizada depois da validação do contrato, da confirmação da empresa e da verificação do produto no contexto autorizado. Esta interface não consulta nem altera produtos de empresas.</p>
             </section>
+            <AiSubmitterManagement />
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap', margin: '18px 0 12px' }}><h3 style={{ margin: 0 }}>Propostas locais</h3><button type="button" style={primaryButton} onClick={openNewAgent}>+ Preparar proposta</button></div>
             {agents.length ? <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: 10 }}>
               {agents.map(agent => <button type="button" key={agent.id} onClick={() => go({ type: 'agent', agentId: agent.id })} style={{ ...cardBase, border: greenBorder, textAlign: 'left', cursor: 'pointer' }}><strong>{agent.name}</strong><small style={{ color: '#cbd5e1' }}>{agent.subtitle}</small><small style={{ color: '#86efac' }}>Rascunho local, não aprovado</small></button>)}
